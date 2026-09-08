@@ -84,6 +84,24 @@ const familyLabel = computed(() => {
   return family.value === 'comprehensive' ? 'Comprehensive' : 'Third Party'
 })
 
+type PurchasedPolicy = Awaited<ReturnType<typeof app.purchase>>
+
+/**
+ * Post-purchase hand-off to the policy view. The family is captured before
+ * `reset()` clears it, and travels as a query hint: without it the detail page
+ * falls back to the comprehensive endpoint, so third-party (and MPE) policies
+ * must carry `family=third_party` to be fetched from /customer/policy/{id}.
+ */
+async function goToPolicy(policy: PurchasedPolicy) {
+  const purchasedFamily = family.value
+  toast.success(`Policy created · ${policy.policy_number}`)
+  app.reset()
+  await router.push({
+    path: `/motor/policy/${policy.id}`,
+    query: purchasedFamily ? { family: purchasedFamily } : {},
+  })
+}
+
 async function pay() {
   localError.value = null
   if (!paymentMethod.value) {
@@ -104,15 +122,11 @@ async function pay() {
         reference,
       })
       const policy = await app.purchase(resp.reference)
-      toast.success(`Policy created · ${policy.policy_number}`)
-      app.reset()
-      await router.push(`/motor/policy/${policy.id}`)
+      await goToPolicy(policy)
     }
     else {
       const policy = await app.purchase()
-      toast.success(`Policy created · ${policy.policy_number}`)
-      app.reset()
-      await router.push(`/motor/policy/${policy.id}`)
+      await goToPolicy(policy)
     }
   }
   catch (err) {
