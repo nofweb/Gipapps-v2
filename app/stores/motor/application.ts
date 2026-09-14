@@ -499,13 +499,14 @@ export const useMotorApplicationStore = defineStore('motor-application', {
         const payload = this.buildBuyPayload(transactionReference)
         const endpoint = familyEndpoint(meta.family)
         const { data } = await api.post<MotorBuyPolicyResponse>(endpoint, payload, { skipSuccessToast: true, skipErrorToast: true })
-        if (data?.status !== 'success' || !data?.data) {
+        const created = unwrapCreatedPolicy(data?.data)
+        if (data?.status !== 'success' || !created) {
           const message = data?.message ?? 'Failed to create policy.'
           this.submitError = message
           throw new Error(message)
         }
-        this.createdPolicy = data.data
-        return data.data
+        this.createdPolicy = created
+        return created
       }
       catch (err: unknown) {
         this.submitError = extractMessage(err, 'Unable to complete purchase')
@@ -568,6 +569,37 @@ function extractMessage(err: unknown, fallback: string): string {
   }
   if (err instanceof Error) return err.message
   return fallback
+}
+
+/**
+ * The two buy endpoints don't agree on the envelope they return: the
+ * comprehensive one answers with the policy object itself, while the
+ * third-party one wraps it (`{ data: { policy: {...} } }`) and names the
+ * primary key `policy_id` rather than `id`. Normalise both so the caller
+ * always gets a policy whose `id` can drive the post-purchase redirect —
+ * otherwise the hand-off lands on /motor/policy/undefined.
+ */
+function unwrapCreatedPolicy(body: unknown): MotorPolicy | null {
+  if (!body || typeof body !== 'object') return null
+  const o = body as Record<string, unknown>
+
+  const isPolicy = 'policy_number' in o || 'certificate_number' in o || 'registration_number' in o
+  if (!isPolicy) {
+    for (const key of ['policy', 'data']) {
+      const nested = unwrapCreatedPolicy(o[key])
+      if (nested) return nested
+    }
+    return null
+  }
+
+  const rawId = o.id ?? o.policy_id ?? o.policyId
+  const id = typeof rawId === 'number'
+    ? rawId
+    : typeof rawId === 'string' && rawId.trim() !== '' && Number.isFinite(Number(rawId))
+      ? Number(rawId)
+      : undefined
+
+  return { ...(o as unknown as MotorPolicy), id: id as MotorPolicy['id'] }
 }
 
 function unwrapPremiumQuote(body: unknown): MotorPremiumQuote | null {

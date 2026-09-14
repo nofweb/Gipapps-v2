@@ -10,18 +10,21 @@ import {
 import { storeToRefs } from 'pinia'
 import { toast } from 'vue3-toastify'
 import { useMotorApplicationStore } from '~/stores/motor/application'
+import { useMotorStore } from '~/stores/motor'
 import { openPaystack } from '~/composables/usePaystack'
 import { formatNaira } from '~/utils/format'
 import { INSURANCE_CLASS_LABELS } from '~/utils/motor-constants'
-import type { MotorPaymentMethod } from '~/types/motor'
+import type { MotorPaymentMethod, MotorPolicyFamily } from '~/types/motor'
 
 const app = useMotorApplicationStore()
+const motor = useMotorStore()
 const {
   paymentMethod,
   email,
   family,
   variantMeta,
   insuranceClass,
+  registrationNumber,
   submitting,
   submitError,
 } = storeToRefs(app)
@@ -86,18 +89,58 @@ const familyLabel = computed(() => {
 
 type PurchasedPolicy = Awaited<ReturnType<typeof app.purchase>>
 
+/** My-policies list for the variant just bought — the fallback destination. */
+const myPoliciesHref = computed(() =>
+  variantMeta.value ? `/motor/${variantMeta.value.slug}/my-policies` : '/motor',
+)
+
+/**
+ * The third-party buy response doesn't always carry the new policy's id, so
+ * look it up by the registration number just insured and match on the policy
+ * number returned by the purchase. Returns null when it can't be resolved.
+ */
+async function resolvePolicyId(
+  policy: PurchasedPolicy,
+  purchasedFamily: MotorPolicyFamily | null,
+  registration: string,
+): Promise<number | null> {
+  if (policy?.id != null) return Number(policy.id)
+  if (!purchasedFamily || !registration.trim()) return null
+  try {
+    const matches = await motor.searchPolicy(purchasedFamily, { registration_number: registration.trim() })
+    const match = policy?.policy_number
+      ? matches.find(p => p.policy_number === policy.policy_number) ?? matches[0]
+      : matches[0]
+    return match?.id != null ? Number(match.id) : null
+  }
+  catch {
+    return null
+  }
+}
+
 /**
  * Post-purchase hand-off to the policy view. The family is captured before
  * `reset()` clears it, and travels as a query hint: without it the detail page
  * falls back to the comprehensive endpoint, so third-party (and MPE) policies
  * must carry `family=third_party` to be fetched from /customer/policy/{id}.
+ * When no id can be resolved we land on the my-policies list rather than
+ * pushing /motor/policy/undefined.
  */
 async function goToPolicy(policy: PurchasedPolicy) {
   const purchasedFamily = family.value
+  const registration = registrationNumber.value
+  const fallbackHref = myPoliciesHref.value
   toast.success(`Policy created · ${policy.policy_number}`)
+
+  const policyId = await resolvePolicyId(policy, purchasedFamily, registration)
   app.reset()
+
+  if (policyId == null) {
+    await router.push(fallbackHref)
+    return
+  }
   await router.push({
-    path: `/motor/policy/${policy.id}`,
+    path: `/motor/policy/${policyId}`,
     query: purchasedFamily ? { family: purchasedFamily } : {},
   })
 }
