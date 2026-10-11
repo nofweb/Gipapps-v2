@@ -347,10 +347,10 @@ export const MOTOR_VARIANTS: Record<MotorVariant, MotorVariantMeta> = {
     benefits: [
       'Third-party property damage: ₦3,000,000',
       'Third-party bodily injury & death: Unlimited',
-      'Accidental (own) damage involving third party: up to ₦500,000',
-      'Towing of insured vehicle: ₦10,000',
-      'Fire peril (excl. self-ignition): ₦500,000',
-      'Windscreen damage involving third party: ₦50,000',
+      'Accidental damage to own vehicle involving third party is subject to maximum of ₦500,000.00',
+      'Towing of Vehicle (Insured Vehicle only) up to a maximum of ₦10,000.00',
+      'Fire Damage (excluding self-ignition): Up to a maximum of ₦500,000.00.',
+      'Windscreen Damage: Up to a maximum of ₦50,000.00.',
       'Free car wash up to ₦2,500',
       'Free ECOWAS Brown Card',
     ],
@@ -370,10 +370,10 @@ export const MOTOR_VARIANTS: Record<MotorVariant, MotorVariantMeta> = {
     benefits: [
       'Third-party property damage: ₦3,000,000',
       'Third-party bodily injury & death: Unlimited',
-      'Accidental (own) damage involving third party: up to ₦500,000',
-      'Towing of insured vehicle: ₦15,000',
-      'Fire peril (excl. self-ignition): ₦500,000',
-      'Windscreen damage involving third party: ₦50,000',
+      'Accidental damage to own vehicle involving third party is subject to maximum of ₦500,000.00',
+      'Towing of Vehicle (Insured Vehicle only) up to a maximum of ₦10,000.00',
+      'Fire Damage (excluding self-ignition): Up to a maximum of ₦500,000.00.',
+      'Windscreen Damage: Up to a maximum of ₦50,000.00.',
       'Free car wash up to ₦2,500',
       'Free ECOWAS Brown Card',
     ],
@@ -393,17 +393,32 @@ export const MOTOR_VARIANTS: Record<MotorVariant, MotorVariantMeta> = {
     benefits: [
       'Third-party property damage: ₦5,000,000',
       'Third-party bodily injury & death: Unlimited',
-      'Accidental (own) damage involving third party: up to ₦500,000',
-      'Towing of insured vehicle: ₦15,000',
-      'Fire peril (excl. self-ignition): ₦500,000',
-      'Windscreen damage involving third party: ₦50,000',
+      'Accidental damage to own vehicle involving third party is subject to maximum of ₦500,000.00',
+      'Towing of Vehicle (Insured Vehicle only) up to a maximum of ₦10,000.00',
+      'Fire Damage (excluding self-ignition): Up to a maximum of ₦500,000.00.',
+      'Windscreen Damage: Up to a maximum of ₦50,000.00.',
       'Free car wash up to ₦2,500',
       'Free ECOWAS Brown Card',
     ],
   },
 }
 
-export function findMotorVariant(id: MotorVariant | string | null | undefined): MotorVariantMeta | undefined {
+/** Shared Own Damage copy shown on every Motor Protect Extra variant. */
+export const MPE_OWN_DAMAGE_INTRO =
+  'Subject to the terms, conditions and limitations of this Policy, GUINEA shall provide the following limited Own Damage Benefits arising from an accident caused by the Insured which gives rise to an actual third-party claim against the Insured;'
+
+export const MPE_OWN_DAMAGE_LIMITATIONS = [
+  'The Own Damage Benefits are limited additional benefits under this Third-Party Motor Policy and shall not constitute Comprehensive Motor Insurance cover.',
+  'The benefits shall apply only where the accident is caused by the Insured, the insured vehicle sustains damage, and an actual third-party claim arises against the Insured from the same accident. Mere involvement of a third party or third-party property, without an actual claim against the Insured, shall not qualify for the Own Damage Benefits.',
+  'Policy excess of 10% applies on each and every claim within the period of insurance',
+  'Claim Notification timeline – immediately and, in any event, not later than thirty (30) days from the date of occurrence',
+]
+
+export function isMotorProtectExtra(id: MotorVariant | string | null | undefined): boolean {
+  return !!id && id.startsWith('motor_protect_extra__')
+}
+
+export function findMotorVariant(id:MotorVariant | string | null | undefined): MotorVariantMeta | undefined {
   if (!id) return undefined
   return MOTOR_VARIANTS[id as MotorVariant]
 }

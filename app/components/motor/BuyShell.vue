@@ -2,7 +2,7 @@
 import { ShieldCheck, RefreshCcw } from 'lucide-vue-next'
 import { storeToRefs } from 'pinia'
 import { useMotorApplicationStore } from '~/stores/motor/application'
-import { findMotorVariant, type MotorVariant } from '~/utils/motor-constants'
+import { findMotorVariant, isMotorProtectExtra, type MotorVariant } from '~/utils/motor-constants'
 
 const props = defineProps<{ variant: MotorVariant }>()
 
@@ -73,6 +73,9 @@ watch(
         <RefreshCcw class="size-4" /> Start over
       </button>
     </div>
+
+    <!-- Motor Protect Extra benefits -->
+    <MotorMpeBenefitsCard v-if="isMotorProtectExtra(meta.id)" :meta="meta" />
 
     <!-- Step indicator -->
     <div class="card p-5">
