@@ -44,6 +44,8 @@ interface ApplicationState {
   dateOfBirth: string
   nin: string
   contactAddress: string
+  stateId: number | null
+  lgaId: number | null
   occupation: string
   sector: string
 
@@ -103,6 +105,8 @@ const initialState = (): ApplicationState => ({
   dateOfBirth: '',
   nin: '',
   contactAddress: '',
+  stateId: null,
+  lgaId: null,
   occupation: '',
   sector: '',
 
@@ -217,6 +221,7 @@ export const usePersonalAccidentApplicationStore = defineStore('personal-acciden
         date_of_birth: this.dateOfBirth,
         nin: this.nin.trim(),
         contact_address: this.contactAddress.trim(),
+        state_id: this.stateId,
         occupation: this.occupation.trim(),
         identification: this.identification,
         id_number: this.idNumber.trim(),
@@ -268,6 +273,8 @@ export const usePersonalAccidentApplicationStore = defineStore('personal-acciden
       'dateOfBirth',
       'nin',
       'contactAddress',
+      'stateId',
+      'lgaId',
       'occupation',
       'sector',
       'identification',

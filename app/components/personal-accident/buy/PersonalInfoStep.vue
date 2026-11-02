@@ -4,14 +4,19 @@ import { storeToRefs } from 'pinia'
 import { toast } from 'vue-sonner'
 import { usePersonalAccidentApplicationStore } from '~/stores/personal-accident/application'
 import { useHomeshieldStore } from '~/stores/homeshield'
+import { useLocationStore } from '~/stores/location'
 
 const app = usePersonalAccidentApplicationStore()
 // Sectors come from the shared /industry/all-sectors list, already cached by the Homeshield store.
 const homeshield = useHomeshieldStore()
 const { sectors, sectorsLoading } = storeToRefs(homeshield)
 
+const location = useLocationStore()
+const { states, statesLoading, statesError, lgasByState, lgasLoading, lgasError } = storeToRefs(location)
+
 onMounted(() => {
   homeshield.fetchSectors().catch(() => {})
+  location.fetchStates().catch(() => {})
 })
 
 const {
@@ -24,6 +29,8 @@ const {
   dateOfBirth,
   nin,
   contactAddress,
+  stateId,
+  lgaId,
   occupation,
   sector,
   verified,
@@ -34,8 +41,21 @@ const {
 const errors = ref<Record<string, string>>({})
 const ninInput = ref(nin.value)
 
+const lgas = computed(() => (stateId.value ? lgasByState.value[stateId.value] ?? [] : []))
+const lgaPlaceholder = computed(() => {
+  if (!stateId.value) return 'Select a state first'
+  return lgasLoading.value ? 'Loading local governments…' : 'Select a local government'
+})
+
+// A new state invalidates the chosen LGA. `before` is undefined on the immediate run, which
+// keeps a saved LGA when coming back to this step.
+watch(stateId, (id, before) => {
+  if (before !== undefined && id !== before) lgaId.value = null
+  if (id) location.fetchLgas(id).catch(() => {})
+}, { immediate: true })
+
 // Clear a field's error as soon as it changes, rather than on the next Continue.
-const fields = { firstName, lastName, email, phoneNumber, gender, dateOfBirth, contactAddress, occupation, sector }
+const fields = { firstName, lastName, email, phoneNumber, gender, dateOfBirth, contactAddress, stateId, lgaId, occupation, sector }
 for (const [key, field] of Object.entries(fields)) {
   watch(field, () => { delete errors.value[key] })
 }
@@ -86,6 +106,8 @@ function validate() {
   if (!dateOfBirth.value) e.dateOfBirth = 'Date of birth is required'
   else if (dateOfBirth.value > today) e.dateOfBirth = 'Date of birth cannot be in the future'
   if (!contactAddress.value.trim()) e.contactAddress = 'Contact address is required'
+  if (!stateId.value) e.stateId = 'Please select a state'
+  if (!lgaId.value) e.lgaId = 'Please select a local government'
   if (!occupation.value.trim()) e.occupation = 'Occupation is required'
   if (!sector.value) e.sector = 'Please select a sector'
   errors.value = e
@@ -278,6 +300,31 @@ function proceed() {
             placeholder="Enter contact address"
           />
           <p v-if="errors.contactAddress" class="mt-1 text-xs text-tertiary-500">{{ errors.contactAddress }}</p>
+        </div>
+
+        <div>
+          <label class="input-label" for="pa-state">State</label>
+          <select id="pa-state" v-model.number="stateId" class="input-field" :disabled="statesLoading">
+            <option :value="null" disabled>
+              {{ statesLoading ? 'Loading states…' : 'Select a state' }}
+            </option>
+            <option v-for="s in states" :key="s.id" :value="s.id">
+              {{ s.name }}
+            </option>
+          </select>
+          <p v-if="errors.stateId || statesError" class="mt-1 text-xs text-tertiary-500">{{ errors.stateId || statesError }}</p>
+        </div>
+        <div>
+          <label class="input-label" for="pa-lga">Local government</label>
+          <select id="pa-lga" v-model.number="lgaId" class="input-field" :disabled="!stateId || lgasLoading">
+            <option :value="null" disabled>
+              {{ lgaPlaceholder }}
+            </option>
+            <option v-for="l in lgas" :key="l.id" :value="l.id">
+              {{ l.name }}
+            </option>
+          </select>
+          <p v-if="errors.lgaId || lgasError" class="mt-1 text-xs text-tertiary-500">{{ errors.lgaId || lgasError }}</p>
         </div>
       </div>
     </fieldset>

@@ -31,6 +31,7 @@ export interface PersonalAccidentPurchasePayload {
   date_of_birth: string
   nin: string
   contact_address: string
+  state_id: number | null
   occupation: string
   identification: string
   id_number: string

@@ -2,6 +2,7 @@
 import { ArrowLeft, ArrowRight, Check, FileText, Pencil } from 'lucide-vue-next'
 import { storeToRefs } from 'pinia'
 import { usePersonalAccidentApplicationStore, PERSONAL_ACCIDENT_ID_TYPES } from '~/stores/personal-accident/application'
+import { useLocationStore } from '~/stores/location'
 import { formatNaira, formatDate } from '~/utils/format'
 
 const app = usePersonalAccidentApplicationStore()
@@ -14,6 +15,8 @@ const {
   dateOfBirth,
   nin,
   contactAddress,
+  stateId,
+  lgaId,
   occupation,
   sector,
   identification,
@@ -22,6 +25,13 @@ const {
   currentPhotograph,
   premium,
 } = storeToRefs(app)
+
+// The application is persisted but the lookup lists aren't, so reload them after a page refresh.
+const location = useLocationStore()
+onMounted(() => {
+  location.fetchStates().catch(() => {})
+  if (stateId.value) location.fetchLgas(stateId.value).catch(() => {})
+})
 
 const idTypeLabel = computed(() =>
   PERSONAL_ACCIDENT_ID_TYPES.find(t => t.value === identification.value)?.label ?? identification.value)
@@ -101,6 +111,14 @@ const documents = computed(() =>
           <div class="flex justify-between gap-3">
             <dt class="text-secondary-500">Sector</dt>
             <dd class="font-medium text-secondary-900 text-right">{{ sector }}</dd>
+          </div>
+          <div class="flex justify-between gap-3">
+            <dt class="text-secondary-500">State</dt>
+            <dd class="font-medium text-secondary-900 text-right">{{ location.stateName(stateId) }}</dd>
+          </div>
+          <div class="flex justify-between gap-3">
+            <dt class="text-secondary-500">Local government</dt>
+            <dd class="font-medium text-secondary-900 text-right">{{ location.lgaName(stateId, lgaId) }}</dd>
           </div>
           <div>
             <dt class="text-secondary-500">Contact address</dt>
