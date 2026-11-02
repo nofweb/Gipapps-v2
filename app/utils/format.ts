@@ -13,7 +13,8 @@ export function formatNaira(value: string | number | null | undefined): string {
 
 export function formatDate(value: string | null | undefined): string {
   if (!value) return '—'
-  const d = new Date(value)
+  // "YYYY-MM-DD HH:mm:ss" (no T) is invalid in Safari.
+  const d = new Date(/^\d{4}-\d{2}-\d{2} \d/.test(value) ? value.replace(' ', 'T') : value)
   if (Number.isNaN(d.getTime())) return value
   return d.toLocaleDateString('en-NG', { day: '2-digit', month: 'short', year: 'numeric' })
 }

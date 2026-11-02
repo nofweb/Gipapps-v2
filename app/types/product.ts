@@ -1,6 +1,6 @@
 import type { Component } from 'vue'
 
-export type ProductId = 'motor' | 'homeshield' | 'marine'
+export type ProductId = 'motor' | 'homeshield' | 'marine' | 'personal-accident'
 
 export interface InsuranceProduct {
   id: ProductId

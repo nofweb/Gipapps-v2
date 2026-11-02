@@ -1,4 +1,4 @@
-import { Car, Home, Anchor } from 'lucide-vue-next'
+import { Car, Home, Anchor, HeartPulse } from 'lucide-vue-next'
 import type { InsuranceProduct } from '~/types/product'
 
 export const PRODUCTS: InsuranceProduct[] = [
@@ -39,6 +39,19 @@ export const PRODUCTS: InsuranceProduct[] = [
     iconBg: 'bg-secondary-100',
     iconColor: 'text-secondary-700',
     accent: 'from-secondary-100 to-secondary-50',
+    available: true,
+  },
+  {
+    id: 'personal-accident',
+    name: 'Personal Accident Insurance',
+    shortName: 'Personal Accident',
+    tagline: 'Cover for the unexpected',
+    description:
+      'Cover for accidental death, permanent disability, and medical expenses, with plans to suit every budget.',
+    icon: HeartPulse,
+    iconBg: 'bg-primary-50',
+    iconColor: 'text-primary-600',
+    accent: 'from-primary-50 to-secondary-50',
     available: true,
   },
 ]

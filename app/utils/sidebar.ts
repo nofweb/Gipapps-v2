@@ -101,4 +101,14 @@ export const SIDEBAR_BY_PRODUCT: Record<ProductId, SidebarSection[]> = {
       ],
     },
   ],
+
+  'personal-accident': [
+    {
+      items: [
+        { label: 'Dashboard', icon: LayoutDashboard, to: '/personal-accident' },
+        { label: 'My policies', icon: FileText, to: '/personal-accident/my-policies' },
+        { label: 'Buy policy', icon: ShieldCheck, to: '/personal-accident/buy' },
+      ],
+    },
+  ],
 }

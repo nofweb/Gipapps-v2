@@ -95,8 +95,9 @@ export async function openPaystack(opts: {
   })
 }
 
-export function generateTransactionReference(): string {
+/** `prefix` tags the product in Paystack's dashboard, e.g. `GIP-HS` (Homeshield), `GIP-PA` (Personal Accident). */
+export function generateTransactionReference(prefix = 'GIP-HS'): string {
   const stamp = Date.now().toString(36).toUpperCase()
   const random = Math.random().toString(36).slice(2, 8).toUpperCase()
-  return `GIP-HS-${stamp}-${random}`
+  return `${prefix}-${stamp}-${random}`
 }

@@ -17,6 +17,7 @@ watch(
     if (path.startsWith('/motor')) products.selectProduct('motor')
     else if (path.startsWith('/homeshield')) products.selectProduct('homeshield')
     else if (path.startsWith('/marine')) products.selectProduct('marine')
+    else if (path.startsWith('/personal-accident')) products.selectProduct('personal-accident')
     // Close the mobile drawer once navigation completes.
     sidebarOpen.value = false
   },
