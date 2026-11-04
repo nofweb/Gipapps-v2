@@ -25,14 +25,15 @@ export function insuredName(p: Pick<PersonalAccidentPolicy, 'first_name' | 'othe
   return [p.first_name, p.other_names, p.last_name].filter(Boolean).join(' ') || '—'
 }
 
-// Fuller wording for plans whose API name is short, keyed by lowercase plan name.
+// Fuller wording for plans whose API name is short, keyed by `policy_code`: the backend renamed
+// PAG to "Corporate Plans" but kept its code.
 const PLAN_DESCRIPTIONS: Record<string, string> = {
-  corporate: 'Group, Associations, Cooperatives, Companies Plans',
+  PAG: 'Group, Associations, Cooperatives, Companies Plans',
 }
 
-/** What the plan covers, e.g. "Corporate" → "Group, Associations, …". Falls back to the plan name. */
-export function planDescription(plan: Pick<PersonalAccidentPlan, 'name'>): string {
-  return PLAN_DESCRIPTIONS[plan.name.trim().toLowerCase()] ?? plan.name
+/** What the plan covers, e.g. "Corporate Plans" → "Group, Associations, …". Falls back to the plan name. */
+export function planDescription(plan: Pick<PersonalAccidentPlan, 'name' | 'policy_code'>): string {
+  return PLAN_DESCRIPTIONS[plan.policy_code?.trim().toUpperCase() ?? ''] ?? plan.name
 }
 
 /** Cheapest tier premium of a plan, for "from ₦X" labels. */
