@@ -8,7 +8,7 @@ import { openPaystack, generateTransactionReference } from '~/composables/usePay
 import type { PersonalAccidentPaymentMethod } from '~/types/personal-accident'
 
 const app = usePersonalAccidentApplicationStore()
-const { paymentMethod, premium, email, plan, submitting, submitError } = storeToRefs(app)
+const { paymentMethod, premium, email, plan, tier, submitting, submitError } = storeToRefs(app)
 
 const localError = ref<string | null>(null)
 // Set when Paystack took the money but the purchase call failed — blocks a second charge.
@@ -38,6 +38,10 @@ async function pay() {
   localError.value = null
   if (!paymentMethod.value) {
     localError.value = 'Please choose a payment method'
+    return
+  }
+  if (!tier.value || premium.value <= 0) {
+    localError.value = 'Please choose a plan tier before paying'
     return
   }
 
@@ -88,7 +92,7 @@ async function pay() {
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p class="text-xs font-semibold uppercase tracking-widest text-secondary-600">
-            {{ plan?.name }} · Annual premium
+            {{ plan?.name }} · Tier {{ tier?.code }} · Annual premium
           </p>
           <p class="mt-2 text-3xl font-bold text-secondary-900 tabular-nums">{{ formatNaira(premium) }}</p>
         </div>

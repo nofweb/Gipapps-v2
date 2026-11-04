@@ -8,7 +8,7 @@ import { formatNaira, formatDate } from '~/utils/format'
 
 const app = usePersonalAccidentApplicationStore()
 const pa = usePersonalAccidentStore()
-const { createdPolicy: policy } = storeToRefs(app)
+const { createdPolicy: policy, tier } = storeToRefs(app)
 const { certificateLoading } = storeToRefs(pa)
 
 const downloadError = ref<string | null>(null)
@@ -45,7 +45,7 @@ function finish() {
       <h2 class="text-2xl font-bold text-secondary-900">Policy issued</h2>
       <p class="mt-2 text-sm text-secondary-600">
         {{ [policy.first_name, policy.other_names, policy.last_name].filter(Boolean).join(' ') }} is now covered under
-        {{ policy.plan }}.
+        {{ policy.plan }}<template v-if="tier"> (Tier {{ tier.code }})</template>.
       </p>
     </div>
 

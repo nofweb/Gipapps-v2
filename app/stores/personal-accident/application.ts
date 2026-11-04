@@ -4,6 +4,7 @@ import type {
   PersonalAccidentGender,
   PersonalAccidentPaymentMethod,
   PersonalAccidentPlan,
+  PersonalAccidentPlanTier,
   PersonalAccidentPolicy,
   PersonalAccidentPurchasePayload,
   PersonalAccidentPurchaseResponse,
@@ -33,6 +34,10 @@ export interface UploadedFile {
 interface ApplicationState {
   step: number
   plan: PersonalAccidentPlan | null
+  /** A tier of `plan`; it sets the premium. */
+  tier: PersonalAccidentPlanTier | null
+  /** Plan was picked from the dashboard: the plan step shows it alone until "Change plan". */
+  planHeld: boolean
 
   firstName: string
   lastName: string
@@ -45,7 +50,6 @@ interface ApplicationState {
   nin: string
   contactAddress: string
   stateId: number | null
-  lgaId: number | null
   occupation: string
   sector: string
 
@@ -95,6 +99,8 @@ function toGender(raw: string | null | undefined): PersonalAccidentGender | '' {
 const initialState = (): ApplicationState => ({
   step: 1,
   plan: null,
+  tier: null,
+  planHeld: false,
 
   firstName: '',
   lastName: '',
@@ -106,7 +112,6 @@ const initialState = (): ApplicationState => ({
   nin: '',
   contactAddress: '',
   stateId: null,
-  lgaId: null,
   occupation: '',
   sector: '',
 
@@ -131,7 +136,7 @@ export const usePersonalAccidentApplicationStore = defineStore('personal-acciden
 
   getters: {
     premium(state): number {
-      return state.plan?.premium ?? 0
+      return state.tier?.premium ?? 0
     },
     holderName(state): string {
       return [state.firstName, state.otherNames, state.lastName].map(s => s.trim()).filter(Boolean).join(' ')
@@ -152,8 +157,21 @@ export const usePersonalAccidentApplicationStore = defineStore('personal-acciden
       this.$patch(initialState())
     },
 
+    /** A different plan clears the tier, since tiers belong to their plan. */
     setPlan(plan: PersonalAccidentPlan) {
+      if (this.plan?.id !== plan.id) this.tier = null
       this.plan = plan
+    },
+
+    setTier(tier: PersonalAccidentPlanTier) {
+      this.tier = tier
+    },
+
+    /** Starts a fresh application with this plan held, for the dashboard's plan buttons. */
+    holdPlan(plan: PersonalAccidentPlan) {
+      this.reset()
+      this.setPlan(plan)
+      this.planHeld = true
     },
 
     clearVerification() {
@@ -228,6 +246,7 @@ export const usePersonalAccidentApplicationStore = defineStore('personal-acciden
         current_photograph: this.currentPhotograph?.url ?? '',
         identification_document: this.identificationDocument?.url ?? '',
         plan: this.plan?.name ?? '',
+        sub_plan: this.tier?.code ?? '',
         sector: this.sector,
         channel: CHANNEL,
         payment_method: this.paymentMethod ?? 'WALLET',
@@ -264,6 +283,8 @@ export const usePersonalAccidentApplicationStore = defineStore('personal-acciden
     pick: [
       'step',
       'plan',
+      'tier',
+      'planHeld',
       'firstName',
       'lastName',
       'otherNames',
@@ -274,7 +295,6 @@ export const usePersonalAccidentApplicationStore = defineStore('personal-acciden
       'nin',
       'contactAddress',
       'stateId',
-      'lgaId',
       'occupation',
       'sector',
       'identification',

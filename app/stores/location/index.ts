@@ -6,12 +6,6 @@ export interface StateOption {
   name: string
 }
 
-export interface LocalGovernmentOption {
-  id: number
-  name: string
-  state_id: number
-}
-
 interface ApiEnvelope<T> {
   status?: string
   message?: string
@@ -22,11 +16,6 @@ interface LocationState {
   states: StateOption[]
   statesLoading: boolean
   statesError: string | null
-
-  /** LGAs keyed by state ID, filled on demand from `GET /state/{id}`. */
-  lgasByState: Record<number, LocalGovernmentOption[]>
-  lgasLoading: boolean
-  lgasError: string | null
 }
 
 function errorMessage(err: unknown, fallback: string): string {
@@ -42,16 +31,10 @@ export const useLocationStore = defineStore('location', {
     states: [],
     statesLoading: false,
     statesError: null,
-
-    lgasByState: {},
-    lgasLoading: false,
-    lgasError: null,
   }),
 
   getters: {
     stateName: state => (id: number | null) => state.states.find(s => s.id === id)?.name ?? '',
-    lgaName: state => (stateId: number | null, lgaId: number | null) =>
-      (stateId ? state.lgasByState[stateId] : undefined)?.find(l => l.id === lgaId)?.name ?? '',
   },
 
   actions: {
@@ -72,25 +55,6 @@ export const useLocationStore = defineStore('location', {
       }
       finally {
         this.statesLoading = false
-      }
-    },
-
-    async fetchLgas(stateId: number) {
-      if (this.lgasByState[stateId]) return this.lgasByState[stateId]
-      this.lgasLoading = true
-      this.lgasError = null
-      try {
-        const api = useApi()
-        const { data } = await api.get<ApiEnvelope<LocalGovernmentOption[]>>(`/state/${stateId}`, { skipErrorToast: true })
-        this.lgasByState[stateId] = data?.data ?? []
-        return this.lgasByState[stateId]
-      }
-      catch (err: unknown) {
-        this.lgasError = errorMessage(err, 'Failed to load local governments')
-        throw err
-      }
-      finally {
-        this.lgasLoading = false
       }
     },
   },

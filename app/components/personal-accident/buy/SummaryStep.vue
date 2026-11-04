@@ -8,6 +8,7 @@ import { formatNaira, formatDate } from '~/utils/format'
 const app = usePersonalAccidentApplicationStore()
 const {
   plan,
+  tier,
   holderName,
   email,
   phoneNumber,
@@ -16,7 +17,6 @@ const {
   nin,
   contactAddress,
   stateId,
-  lgaId,
   occupation,
   sector,
   identification,
@@ -26,11 +26,10 @@ const {
   premium,
 } = storeToRefs(app)
 
-// The application is persisted but the lookup lists aren't, so reload them after a page refresh.
+// The application is persisted but the states list isn't, so reload it after a page refresh.
 const location = useLocationStore()
 onMounted(() => {
   location.fetchStates().catch(() => {})
-  if (stateId.value) location.fetchLgas(stateId.value).catch(() => {})
 })
 
 const idTypeLabel = computed(() =>
@@ -56,16 +55,16 @@ const documents = computed(() =>
         <div>
           <p class="text-xs font-semibold uppercase tracking-widest text-primary">Total premium</p>
           <p class="mt-2 text-3xl font-bold tabular-nums">{{ formatNaira(premium) }}</p>
-          <p class="mt-1 text-sm text-secondary-300">{{ plan?.name }} · Personal Accident</p>
+          <p class="mt-1 text-sm text-secondary-300">{{ plan?.name }} · Tier {{ tier?.code }} · Personal Accident</p>
         </div>
         <button type="button" class="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline cursor-pointer" @click="app.goTo(1)">
           <Pencil class="size-3.5" /> Change plan
         </button>
       </div>
-      <ul v-if="plan?.benefits.length" class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
-        <li v-for="benefit in plan.benefits" :key="benefit" class="flex items-start gap-2 text-xs text-secondary-200">
+      <ul v-if="tier?.benefits.length" class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <li v-for="benefit in tier.benefits" :key="benefit.key" class="flex items-start gap-2 text-xs text-secondary-200">
           <Check class="size-3.5 mt-0.5 shrink-0 text-primary" />
-          {{ benefit }}
+          <span>{{ benefit.label }}: <span class="font-semibold text-white tabular-nums">{{ formatNaira(benefit.amount) }}</span></span>
         </li>
       </ul>
     </div>
@@ -115,10 +114,6 @@ const documents = computed(() =>
           <div class="flex justify-between gap-3">
             <dt class="text-secondary-500">State</dt>
             <dd class="font-medium text-secondary-900 text-right">{{ location.stateName(stateId) }}</dd>
-          </div>
-          <div class="flex justify-between gap-3">
-            <dt class="text-secondary-500">Local government</dt>
-            <dd class="font-medium text-secondary-900 text-right">{{ location.lgaName(stateId, lgaId) }}</dd>
           </div>
           <div>
             <dt class="text-secondary-500">Contact address</dt>

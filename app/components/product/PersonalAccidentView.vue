@@ -19,6 +19,7 @@ import { findProduct } from '~/utils/products'
 import { usePersonalAccidentStore } from '~/stores/personal-accident'
 import { usePersonalAccidentApplicationStore } from '~/stores/personal-accident/application'
 import { formatNaira, formatDate } from '~/utils/format'
+import { ageLimitLabel, lowestPremium, topBenefits } from '~/utils/personal-accident'
 import type { PersonalAccidentPlan, PersonalAccidentDashboardParams, PersonalAccidentRecentPolicy } from '~/types/personal-accident'
 
 const product = findProduct('personal-accident')!
@@ -88,10 +89,9 @@ async function download(policyNumber: string) {
   }
 }
 
-// Starts a fresh application with this plan already chosen.
+// Starts a fresh application with this plan held: the plan step shows only it and its tiers.
 function buyPlan(plan: PersonalAccidentPlan) {
-  app.reset()
-  app.setPlan(plan)
+  app.holdPlan(plan)
   navigateTo('/personal-accident/buy')
 }
 </script>
@@ -319,16 +319,26 @@ function buyPlan(plan: PersonalAccidentPlan) {
           >
             <div class="flex items-baseline justify-between gap-3">
               <p class="text-sm font-semibold text-secondary-900">{{ p.name }}</p>
-              <p class="text-lg font-bold tabular-nums text-secondary-900">{{ formatNaira(p.premium) }}</p>
+              <p class="text-lg font-bold tabular-nums text-secondary-900">
+                <span class="text-xs font-medium text-secondary-500">From </span>{{ formatNaira(lowestPremium(p)) }}
+              </p>
             </div>
+            <p class="mt-0.5 text-xs text-secondary-500">
+              Tiers {{ p.tiers.map(t => t.code).join(', ') }} · {{ ageLimitLabel(p) }}
+            </p>
             <ul class="mt-3 flex-1 space-y-1.5">
-              <li v-for="b in p.benefits" :key="b" class="flex items-start gap-2 text-xs text-secondary-600">
+              <li v-for="b in topBenefits(p)" :key="b.key" class="flex items-start gap-2 text-xs text-secondary-600">
                 <Check class="size-3.5 mt-0.5 shrink-0 text-primary-600" />
-                {{ b }}
+                <span>{{ b.label }} <span class="text-secondary-400">up to {{ formatNaira(b.amount) }}</span></span>
               </li>
             </ul>
-            <button type="button" class="btn-ghost mt-3 justify-between border border-secondary-100 text-sm" @click="buyPlan(p)">
-              Buy {{ p.name }} <ArrowRight class="size-4" />
+            <button
+              type="button"
+              class="btn-ghost mt-3 justify-between border border-secondary-100 text-sm"
+              :aria-label="`Buy ${p.name}`"
+              @click="buyPlan(p)"
+            >
+              Buy Plan <ArrowRight class="size-4" />
             </button>
           </li>
         </ul>

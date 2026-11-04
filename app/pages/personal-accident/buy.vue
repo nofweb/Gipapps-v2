@@ -8,6 +8,9 @@ definePageMeta({ layout: 'default', middleware: 'auth' })
 const app = usePersonalAccidentApplicationStore()
 const { step, createdPolicy } = storeToRefs(app)
 
+// An application saved before plans had tiers can't be priced; start it again.
+if (app.plan && !Array.isArray(app.plan.tiers)) app.reset()
+
 watch(step, () => {
   if (import.meta.client) window.scrollTo({ top: 0, left: 0 })
 })

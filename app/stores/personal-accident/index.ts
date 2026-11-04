@@ -11,6 +11,7 @@ import type {
   PersonalAccidentPoliciesResponse,
   PersonalAccidentPolicyResponse,
 } from '~/types/personal-accident'
+import { lowestPremium } from '~/utils/personal-accident'
 
 // The backend marks a live plan with the string "1".
 const ACTIVE_STATUS = '1'
@@ -62,7 +63,7 @@ export const usePersonalAccidentStore = defineStore('personal-accident', {
 
   getters: {
     lowestPremium(state): number | null {
-      return state.plans.length ? Math.min(...state.plans.map(p => p.premium)) : null
+      return state.plans.length ? Math.min(...state.plans.map(lowestPremium)) : null
     },
   },
 
@@ -79,7 +80,17 @@ export const usePersonalAccidentStore = defineStore('personal-accident', {
         })
         this.plans = (data?.data ?? [])
           .filter(p => String(p.status) === ACTIVE_STATUS)
-          .map(p => ({ ...p, premium: Number(p.premium), benefits: p.benefits ?? [] }))
+          .map(p => ({
+            ...p,
+            age_limit: p.age_limit == null ? null : Number(p.age_limit),
+            tiers: (p.tiers ?? []).map(t => ({
+              ...t,
+              premium: Number(t.premium),
+              benefits: (t.benefits ?? []).map(b => ({ ...b, amount: Number(b.amount) })),
+            })),
+          }))
+          // A plan without tiers has no price, so it can't be bought.
+          .filter(p => p.tiers.length > 0)
         this.plansLoaded = true
         return this.plans
       }

@@ -1,4 +1,4 @@
-import type { PersonalAccidentPolicy } from '~/types/personal-accident'
+import type { PersonalAccidentPlan, PersonalAccidentPlanBenefit, PersonalAccidentPolicy } from '~/types/personal-accident'
 
 export type PersonalAccidentCoverStatus = 'Active' | 'Expired' | 'Upcoming'
 
@@ -23,4 +23,35 @@ export function coverStatusClass(status: PersonalAccidentCoverStatus) {
 
 export function insuredName(p: Pick<PersonalAccidentPolicy, 'first_name' | 'other_names' | 'last_name'>) {
   return [p.first_name, p.other_names, p.last_name].filter(Boolean).join(' ') || '—'
+}
+
+// Fuller wording for plans whose API name is short, keyed by lowercase plan name.
+const PLAN_DESCRIPTIONS: Record<string, string> = {
+  corporate: 'Group, Associations, Cooperatives, Companies Plans',
+}
+
+/** What the plan covers, e.g. "Corporate" → "Group, Associations, …". Falls back to the plan name. */
+export function planDescription(plan: Pick<PersonalAccidentPlan, 'name'>): string {
+  return PLAN_DESCRIPTIONS[plan.name.trim().toLowerCase()] ?? plan.name
+}
+
+/** Cheapest tier premium of a plan, for "from ₦X" labels. */
+export function lowestPremium(plan: Pick<PersonalAccidentPlan, 'tiers'>): number {
+  return plan.tiers.length ? Math.min(...plan.tiers.map(t => t.premium)) : 0
+}
+
+/** Each benefit once, at the highest amount any tier offers, in the order the API lists them. */
+export function topBenefits(plan: Pick<PersonalAccidentPlan, 'tiers'>): PersonalAccidentPlanBenefit[] {
+  const byKey = new Map<string, PersonalAccidentPlanBenefit>()
+  for (const tier of plan.tiers) {
+    for (const b of tier.benefits) {
+      const seen = byKey.get(b.key)
+      if (!seen || b.amount > seen.amount) byKey.set(b.key, b)
+    }
+  }
+  return [...byKey.values()]
+}
+
+export function ageLimitLabel(plan: Pick<PersonalAccidentPlan, 'age_limit'>): string {
+  return plan.age_limit ? `Ages up to ${plan.age_limit}` : 'No age limit'
 }

@@ -12,7 +12,7 @@ const homeshield = useHomeshieldStore()
 const { sectors, sectorsLoading } = storeToRefs(homeshield)
 
 const location = useLocationStore()
-const { states, statesLoading, statesError, lgasByState, lgasLoading, lgasError } = storeToRefs(location)
+const { states, statesLoading, statesError } = storeToRefs(location)
 
 onMounted(() => {
   homeshield.fetchSectors().catch(() => {})
@@ -30,7 +30,6 @@ const {
   nin,
   contactAddress,
   stateId,
-  lgaId,
   occupation,
   sector,
   verified,
@@ -41,21 +40,8 @@ const {
 const errors = ref<Record<string, string>>({})
 const ninInput = ref(nin.value)
 
-const lgas = computed(() => (stateId.value ? lgasByState.value[stateId.value] ?? [] : []))
-const lgaPlaceholder = computed(() => {
-  if (!stateId.value) return 'Select a state first'
-  return lgasLoading.value ? 'Loading local governments…' : 'Select a local government'
-})
-
-// A new state invalidates the chosen LGA. `before` is undefined on the immediate run, which
-// keeps a saved LGA when coming back to this step.
-watch(stateId, (id, before) => {
-  if (before !== undefined && id !== before) lgaId.value = null
-  if (id) location.fetchLgas(id).catch(() => {})
-}, { immediate: true })
-
 // Clear a field's error as soon as it changes, rather than on the next Continue.
-const fields = { firstName, lastName, email, phoneNumber, gender, dateOfBirth, contactAddress, stateId, lgaId, occupation, sector }
+const fields = { firstName, lastName, email, phoneNumber, gender, dateOfBirth, contactAddress, stateId, occupation, sector }
 for (const [key, field] of Object.entries(fields)) {
   watch(field, () => { delete errors.value[key] })
 }
@@ -66,6 +52,16 @@ const today = (() => {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 })()
+
+// Oldest age the chosen plan covers (inclusive); null means no limit. There is no minimum age.
+const ageLimit = computed(() => app.plan?.age_limit ?? null)
+
+/** Age in completed years on `on`, both `YYYY-MM-DD`. String parts, so timezones can't shift it. */
+function ageOn(dob: string, on: string): number {
+  const [by = 0, bm = 0, bd = 0] = dob.split('-').map(Number)
+  const [ty = 0, tm = 0, td = 0] = on.split('-').map(Number)
+  return ty - by - (tm < bm || (tm === bm && td < bd) ? 1 : 0)
+}
 
 // Digits only, capped at 11. No `maxlength`, so a pasted "0803-123-4567" isn't cut short before stripping.
 function digitsFrom(e: Event): string {
@@ -105,9 +101,11 @@ function validate() {
   if (!gender.value) e.gender = 'Please select a gender'
   if (!dateOfBirth.value) e.dateOfBirth = 'Date of birth is required'
   else if (dateOfBirth.value > today) e.dateOfBirth = 'Date of birth cannot be in the future'
+  else if (ageLimit.value && ageOn(dateOfBirth.value, today) > ageLimit.value) {
+    e.dateOfBirth = `The ${app.plan?.name} covers people aged ${ageLimit.value} and under`
+  }
   if (!contactAddress.value.trim()) e.contactAddress = 'Contact address is required'
   if (!stateId.value) e.stateId = 'Please select a state'
-  if (!lgaId.value) e.lgaId = 'Please select a local government'
   if (!occupation.value.trim()) e.occupation = 'Occupation is required'
   if (!sector.value) e.sector = 'Please select a sector'
   errors.value = e
@@ -270,6 +268,7 @@ function proceed() {
           <label class="input-label" for="pa-dob">Date of birth</label>
           <input id="pa-dob" v-model="dateOfBirth" type="date" :max="today" class="input-field">
           <p v-if="errors.dateOfBirth" class="mt-1 text-xs text-tertiary-500">{{ errors.dateOfBirth }}</p>
+          <p v-else-if="ageLimit" class="mt-1 text-xs text-secondary-500">This plan covers ages up to {{ ageLimit }}.</p>
         </div>
 
         <div>
@@ -313,18 +312,6 @@ function proceed() {
             </option>
           </select>
           <p v-if="errors.stateId || statesError" class="mt-1 text-xs text-tertiary-500">{{ errors.stateId || statesError }}</p>
-        </div>
-        <div>
-          <label class="input-label" for="pa-lga">Local government</label>
-          <select id="pa-lga" v-model.number="lgaId" class="input-field" :disabled="!stateId || lgasLoading">
-            <option :value="null" disabled>
-              {{ lgaPlaceholder }}
-            </option>
-            <option v-for="l in lgas" :key="l.id" :value="l.id">
-              {{ l.name }}
-            </option>
-          </select>
-          <p v-if="errors.lgaId || lgasError" class="mt-1 text-xs text-tertiary-500">{{ errors.lgaId || lgasError }}</p>
         </div>
       </div>
     </fieldset>

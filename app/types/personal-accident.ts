@@ -1,14 +1,28 @@
+/** One benefit line of a tier, e.g. "Medical Expenses" up to ₦90,000. */
+export interface PersonalAccidentPlanBenefit {
+  key: string
+  label: string
+  amount: number
+}
+
+/** A priced level of a plan. Its `code` (A, B, C…) is sent to purchase as `sub_plan`. */
+export interface PersonalAccidentPlanTier {
+  id: number
+  code: string
+  premium: number
+  benefits: PersonalAccidentPlanBenefit[]
+}
+
 /** A plan as returned by GET /personal-accident/plans. */
 export interface PersonalAccidentPlan {
   id: number
   name: string
-  benefit_id: number | null
-  premium: number
+  policy_code: string
+  /** Oldest age the plan covers, inclusive; `null` means no limit. */
+  age_limit: number | null
   /** "1" when the plan is live. */
   status: string
-  benefits: string[]
-  created_at?: string
-  updated_at?: string
+  tiers: PersonalAccidentPlanTier[]
 }
 
 export interface PersonalAccidentPlansResponse {
@@ -38,6 +52,8 @@ export interface PersonalAccidentPurchasePayload {
   current_photograph: string
   identification_document: string
   plan: string
+  /** The tier code (A, B, C…). */
+  sub_plan: string
   sector: string
   channel: string
   payment_method: PersonalAccidentPaymentMethod
