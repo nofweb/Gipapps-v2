@@ -281,10 +281,19 @@ export const useMotorApplicationStore = defineStore('motor-application', {
           verified?: boolean
           message?: string
           name?: string
-          data?: { name?: string; first_name?: string; last_name?: string; phone_number?: string; address?: string }
+          data?: {
+            name?: string
+            first_name?: string
+            last_name?: string
+            phone_number?: string
+            address?: string
+            /** CAC lookups return the company under `cac` instead of the flat fields. */
+            cac?: { companyName?: string; headOfficeAddress?: string; branchAddress?: string; companyEmail?: string }
+          }
         }>('/verifyid', { id_type, id_number }, { skipSuccessToast: true, skipErrorToast: true })
 
-        const verifiedFlag = data?.verified !== false && (data?.status ?? 'success') !== 'error'
+        const status = data?.status ?? 'success'
+        const verifiedFlag = data?.verified !== false && status !== 'error' && status !== 'failed'
         if (!verifiedFlag) {
           this.verifyError = data?.message ?? "We couldn't verify this identification."
           this.verified = false
@@ -301,8 +310,14 @@ export const useMotorApplicationStore = defineStore('motor-application', {
           }
         }
         else if (this.holderType === 'corporate' && this.corporateIdType === 'cac') {
-          if (v.first_name) this.companyName = v.first_name
-          else if (data?.name) this.companyName = String(data.name)
+          // The registry pads its fields with runs of spaces ("91, HOSP. RD.      , ABA").
+          const tidy = (s?: string) => (s ?? '').replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim()
+          const cac = v.cac ?? {}
+          const name = tidy(cac.companyName) || tidy(v.first_name) || tidy(data?.name)
+          if (name) this.companyName = name
+          const address = tidy(cac.headOfficeAddress) || tidy(cac.branchAddress)
+          if (address && !this.contactAddress) this.contactAddress = address
+          if (cac.companyEmail && !this.email) this.email = cac.companyEmail.trim()
         }
         if (v.phone_number && !this.phoneNumber) this.phoneNumber = v.phone_number
         if (v.address && !this.contactAddress) this.contactAddress = v.address
