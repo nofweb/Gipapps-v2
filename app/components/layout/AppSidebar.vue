@@ -2,7 +2,7 @@
 import { ChevronRight, ChevronDown, X } from 'lucide-vue-next'
 import { storeToRefs } from 'pinia'
 import { useProductsStore } from '~/stores/products'
-import { SIDEBAR_BY_PRODUCT, type SidebarItem, type SidebarChild } from '~/utils/sidebar'
+import { SIDEBAR_BY_PRODUCT, GLOBAL_SIDEBAR_SECTIONS, type SidebarItem, type SidebarChild } from '~/utils/sidebar'
 import { findProduct } from '~/utils/products'
 
 defineProps<{ mobileOpen: boolean }>()
@@ -12,7 +12,7 @@ const products = useProductsStore()
 const { activeProduct } = storeToRefs(products)
 const route = useRoute()
 
-const sections = computed(() => SIDEBAR_BY_PRODUCT[activeProduct.value])
+const sections = computed(() => [...SIDEBAR_BY_PRODUCT[activeProduct.value], ...GLOBAL_SIDEBAR_SECTIONS])
 const product = computed(() => findProduct(activeProduct.value)!)
 
 function childContainsActive(child: SidebarChild): boolean {

@@ -6,6 +6,7 @@ import {
   FileCheck2,
   CreditCard,
   Quote,
+  Users,
   type LucideIcon,
 } from 'lucide-vue-next'
 import type { ProductId } from '~/types/product'
@@ -55,6 +56,13 @@ export const SIDEBAR_BY_PRODUCT: Record<ProductId, SidebarSection[]> = {
             { label: 'Buy EZ Drive Plus', to: '/motor/ez-drive-plus/buy' },
             { label: 'Buy EZ Drive Elite', to: '/motor/ez-drive-elite/buy' },
             { label: 'Renew policy', to: '/motor/comprehensive/renew' },
+            {
+              label: 'Fleet service',
+              children: [
+                { label: 'Upload fleet', to: '/motor/fleet/upload' },
+                { label: 'Fleet batches', to: '/motor/fleet/batches' },
+              ],
+            },
           ],
         },
         {
@@ -112,3 +120,15 @@ export const SIDEBAR_BY_PRODUCT: Record<ProductId, SidebarSection[]> = {
     },
   ],
 }
+
+/**
+ * Product-independent sections, appended under every product's sidebar.
+ */
+export const GLOBAL_SIDEBAR_SECTIONS: SidebarSection[] = [
+  {
+    heading: 'Organisation',
+    items: [
+      { label: 'Staff management', icon: Users, to: '/staff' },
+    ],
+  },
+]
