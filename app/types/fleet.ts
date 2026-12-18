@@ -1,10 +1,14 @@
 /** Fleet product key used in the fleet endpoints (e.g. /motor/fleet/template/ezdrive). */
 export type FleetProduct = 'ezdrive'
 
+/** document_type for a record upload: NIN for individuals, CAC for corporates. */
+export type FleetDocumentType = 'nin' | 'cac'
+
 export type FleetMatchStatus = 'matched' | 'suggested' | 'unmatched' | string
 
 export interface FleetUploadResult {
   fleet_batch_id: string
+  batch_uuid?: string
   product: FleetProduct | string
   record_count: number
   status: string
@@ -18,7 +22,10 @@ export interface FleetUploadResponse {
 
 /** Row in GET /motor/fleet/batches/{product}. */
 export interface FleetBatch {
-  fleet_batch_id: string
+  /** Used to open the batch: GET /motor/fleet/batches/{batch_uuid}. */
+  fleet_batch_id?: string
+  batch_uuid?: string
+  id?: string | number
   product?: string
   status: string
   record_count?: number
@@ -50,9 +57,14 @@ export interface FleetBatchSummary {
 
 export interface FleetDocument {
   id?: string | number
+  type?: string
+  original_filename?: string
+  mime_type?: string
+  status?: string
+  expires_at?: string | null
+  review_note?: string | null
   name?: string
   file_name?: string
-  type?: string
   document_type?: string
   url?: string
   file_url?: string
@@ -62,6 +74,8 @@ export interface FleetDocument {
 export interface FleetRecord {
   record_id: string
   row_number: number
+  /** Only present when built from the single-record response. */
+  holder_type?: string | null
   owner_name: string | null
   vehicle_make: string | null
   vehicle_make_id: number | null
@@ -83,6 +97,7 @@ export interface FleetRecord {
 
 export interface FleetBatchDetail {
   fleet_batch_id: string
+  batch_uuid?: string
   product: string
   status: string
   summary: FleetBatchSummary
@@ -110,4 +125,94 @@ export interface FleetRecordUpdate {
   chasis_number: string
   document_status: string
   documents: FleetDocument[]
+}
+
+/** The uploaded row's full data, as returned by the single-record endpoint. */
+export interface FleetRecordData {
+  holder_type?: string | null
+  first_name?: string | null
+  surname?: string | null
+  company_name?: string | null
+  email?: string | null
+  phone_number?: string | null
+  contact_address?: string | null
+  identification?: string | null
+  id_number?: string | null
+  registration_number?: string | null
+  vehicle_make?: string | null
+  vehicle_model?: string | null
+  chasis_number?: string | null
+  engine_number?: string | null
+  vehicle_color?: string | null
+  vehicle_type?: string | null
+  year_of_make?: string | null
+  car_value?: string | number | null
+  variance?: string | null
+  policy_type?: string | null
+  premium_type?: string | null
+  vehicle_purpose?: string | null
+  engine_capacity?: string | null
+  vehicle_color_id?: number | null
+  state_id?: number | null
+  local_government_id?: number | null
+  sector?: string | null
+  channel?: string | null
+  vehicle_make_id?: number | null
+  vehicle_make_match_status?: FleetMatchStatus | null
+  vehicle_make_suggestion?: string | null
+  vehicle_model_id?: number | null
+  vehicle_model_match_status?: FleetMatchStatus | null
+  vehicle_model_suggestion?: string | null
+  [key: string]: unknown
+}
+
+/** GET /motor/fleet/batches/{batch_uuid}/records/{record_id} */
+export interface FleetRecordDetail {
+  fleet_batch_id: string
+  product: string
+  record_id: string
+  row_number: number
+  data: FleetRecordData
+  owner_name: string | null
+  status: string
+  document_status: string
+  nin_status: string
+  errors: (string | Record<string, unknown>)[]
+  generation_error: string | null
+  documents: FleetDocument[]
+}
+
+/** Row in GET /motor/fleet/documents */
+export interface FleetDocumentRow {
+  document_id: number
+  fleet_batch_id: string
+  record_id: string
+  owner_name: string | null
+  registration_number: string | null
+  chasis_number: string | null
+  document_type: string
+  status: string
+  expires_at: string | null
+  /** Path relative to the API host, e.g. /api/motor/admin/fleet/documents/1/file */
+  download_url: string | null
+}
+
+export interface FleetDocumentsPage {
+  current_page: number
+  data: FleetDocumentRow[]
+  last_page: number
+  per_page?: number
+  total: number
+}
+
+/** Body of PUT /motor/fleet/documents/{document_id}/review */
+export interface FleetDocumentReview {
+  status: 'accepted'
+  note: string
+}
+
+export interface FleetDocumentReviewResult {
+  document_id: number
+  record_id: string
+  status: string
 }

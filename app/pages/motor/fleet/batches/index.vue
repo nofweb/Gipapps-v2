@@ -11,7 +11,7 @@ import {
   ChevronRight,
 } from 'lucide-vue-next'
 import { useFleetStore } from '~/stores/motor/fleet'
-import { humanize, fleetStatusClass } from '~/utils/fleet'
+import { humanize, fleetStatusClass, batchIdOf } from '~/utils/fleet'
 import { formatDate } from '~/utils/format'
 
 definePageMeta({ layout: 'default', middleware: 'auth' })
@@ -124,11 +124,16 @@ async function goToPage(p: number) {
             </tr>
           </thead>
           <tbody class="divide-y divide-secondary-100">
-            <tr v-for="b in batches" :key="b.fleet_batch_id" class="transition-colors hover:bg-secondary-50/50">
+            <tr v-for="(b, i) in batches" :key="batchIdOf(b) ?? i" class="transition-colors hover:bg-secondary-50/50">
               <td class="px-4 py-4">
-                <NuxtLink :to="`/motor/fleet/batches/${b.fleet_batch_id}`" class="font-mono text-xs font-semibold text-secondary-900 hover:text-primary-700">
-                  {{ b.fleet_batch_id }}
+                <NuxtLink
+                  v-if="batchIdOf(b)"
+                  :to="`/motor/fleet/batches/${batchIdOf(b)}`"
+                  class="font-mono text-xs font-semibold text-secondary-900 hover:text-primary-700"
+                >
+                  {{ batchIdOf(b) }}
                 </NuxtLink>
+                <span v-else class="text-xs text-secondary-500">—</span>
               </td>
               <td class="px-4 py-4 text-secondary-700">{{ b.product === 'ezdrive' ? 'EZ Drive' : humanize(b.product) }}</td>
               <td class="px-4 py-4 text-right tabular-nums font-medium text-secondary-900">{{ records(b) }}</td>
@@ -140,12 +145,21 @@ async function goToPage(p: number) {
               <td class="px-4 py-4 text-xs text-secondary-600">{{ b.created_at ? formatDate(b.created_at) : '—' }}</td>
               <td class="px-4 py-4 text-right">
                 <NuxtLink
-                  :to="`/motor/fleet/batches/${b.fleet_batch_id}`"
+                  v-if="batchIdOf(b)"
+                  :to="`/motor/fleet/batches/${batchIdOf(b)}`"
                   class="inline-flex size-8 items-center justify-center rounded-lg text-secondary-500 hover:bg-secondary-100 hover:text-secondary-800 cursor-pointer"
                   aria-label="View batch"
+                  title="View batch"
                 >
                   <Eye class="size-4" />
                 </NuxtLink>
+                <span
+                  v-else
+                  class="inline-flex size-8 items-center justify-center rounded-lg text-secondary-300 cursor-not-allowed"
+                  title="This batch has no batch_uuid"
+                >
+                  <Eye class="size-4" />
+                </span>
               </td>
             </tr>
           </tbody>

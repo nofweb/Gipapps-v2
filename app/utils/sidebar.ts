@@ -61,6 +61,7 @@ export const SIDEBAR_BY_PRODUCT: Record<ProductId, SidebarSection[]> = {
               children: [
                 { label: 'Upload fleet', to: '/motor/fleet/upload' },
                 { label: 'Fleet batches', to: '/motor/fleet/batches' },
+                { label: 'Documents', to: '/motor/fleet/documents' },
               ],
             },
           ],

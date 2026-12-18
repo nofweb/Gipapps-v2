@@ -8,6 +8,12 @@ import type {
   FleetBatchListResponse,
   FleetBatchDetail,
   FleetRecordUpdate,
+  FleetRecordDetail,
+  FleetDocumentType,
+  FleetDocumentRow,
+  FleetDocumentsPage,
+  FleetDocumentReview,
+  FleetDocumentReviewResult,
 } from '~/types/fleet'
 import { FLEET_PRODUCT, filenameFromDisposition, triggerDownload } from '~/utils/fleet'
 
@@ -25,8 +31,23 @@ interface FleetState {
   batchesError: string | null
 
   batch: FleetBatchDetail | null
+  /** The batch list row's record_id the current batch was loaded with. */
+  batchKey: string | null
   batchLoading: boolean
   batchError: string | null
+
+  record: FleetRecordDetail | null
+  recordLoading: boolean
+  recordError: string | null
+
+  documents: FleetDocumentRow[]
+  documentsPage: number
+  documentsLastPage: number
+  documentsTotal: number
+  documentsLoading: boolean
+  documentsError: string | null
+  downloadingDocumentId: number | null
+  reviewingDocumentId: number | null
 
   savingRecordId: string | null
   uploadingDocsRecordId: string | null
@@ -57,8 +78,22 @@ export const useFleetStore = defineStore('motor-fleet', {
     batchesError: null,
 
     batch: null,
+    batchKey: null,
     batchLoading: false,
     batchError: null,
+
+    record: null,
+    recordLoading: false,
+    recordError: null,
+
+    documents: [],
+    documentsPage: 1,
+    documentsLastPage: 1,
+    documentsTotal: 0,
+    documentsLoading: false,
+    documentsError: null,
+    downloadingDocumentId: null,
+    reviewingDocumentId: null,
 
     savingRecordId: null,
     uploadingDocsRecordId: null,
@@ -104,8 +139,9 @@ export const useFleetStore = defineStore('motor-fleet', {
           headers: { 'Content-Type': 'multipart/form-data' },
           timeout: 120_000,
         })
-        this.lastUpload = data.data
-        return data.data
+        const result = (data?.data ?? data) as unknown as FleetUploadResult
+        this.lastUpload = result
+        return result
       }
       finally {
         this.uploading = false
@@ -146,18 +182,22 @@ export const useFleetStore = defineStore('motor-fleet', {
       }
     },
 
-    /** GET /motor/fleet/batches/{batchId} — summary + paginated records. */
-    async fetchBatch(batchId: string, page = 1) {
+    /** GET /motor/fleet/batches/{batch_uuid} — batch content: summary + paginated records. */
+    async fetchBatch(batchUuid: string, page = 1) {
       this.batchLoading = true
       this.batchError = null
       try {
         const api = useApi()
         const { data } = await api.get<FleetBatchDetail | { data: FleetBatchDetail }>(
-          `/motor/fleet/batches/${batchId}`,
+          `/motor/fleet/batches/${batchUuid}`,
           { params: { page }, skipErrorToast: true },
         )
-        const detail = 'fleet_batch_id' in data ? data : data.data
+        // Accept the batch either at the top level or wrapped in `data`.
+        const raw = data as unknown as Record<string, unknown>
+        const inner = raw.data as Record<string, unknown> | undefined
+        const detail = (inner && ('records' in inner || 'summary' in inner) ? inner : raw) as unknown as FleetBatchDetail
         this.batch = detail
+        this.batchKey = batchUuid
         return detail
       }
       catch (err: unknown) {
@@ -169,13 +209,46 @@ export const useFleetStore = defineStore('motor-fleet', {
       }
     },
 
-    /** PUT /motor/fleet/batches/{batchId}/records/{recordId} — body `{ data: {...} }`. */
-    async updateRecord(batchId: string, recordId: string, payload: FleetRecordUpdate) {
+    /** GET /motor/fleet/batches/{batch_uuid}/records/{record_id} — one vehicle with its full data. */
+    async fetchRecord(batchUuid: string, recordId: string) {
+      this.recordLoading = true
+      this.recordError = null
+      try {
+        const api = useApi()
+        const { data } = await api.get<FleetRecordDetail | { data: FleetRecordDetail }>(
+          `/motor/fleet/batches/${batchUuid}/records/${recordId}`,
+          { skipErrorToast: true },
+        )
+        const raw = data as unknown as Record<string, unknown>
+        const detail = ('record_id' in raw ? raw : raw.data) as FleetRecordDetail
+        this.record = detail
+        return detail
+      }
+      catch (err: unknown) {
+        this.recordError = pickMessage(err, 'Unable to load this vehicle')
+        throw err
+      }
+      finally {
+        this.recordLoading = false
+      }
+    },
+
+    /** After a change, reload whatever views are showing it. */
+    async reloadAfterChange(batchKey: string, recordId?: string) {
+      const jobs: Promise<unknown>[] = []
+      if (this.batch) jobs.push(this.fetchBatch(batchKey, this.batch.records.current_page ?? 1))
+      if (recordId && this.record?.record_id === recordId) jobs.push(this.fetchRecord(batchKey, recordId))
+      await Promise.allSettled(jobs)
+    },
+
+    /** PUT /motor/fleet/batches/{fleet_batch_id}/records/{recordId} — body `{ data: {...} }`. */
+    async updateRecord(batchKey: string, recordId: string, payload: FleetRecordUpdate) {
       this.savingRecordId = recordId
       try {
         const api = useApi()
-        const { data } = await api.put(`/motor/fleet/batches/${batchId}/records/${recordId}`, { data: payload })
-        await this.fetchBatch(batchId, this.batch?.records.current_page ?? 1).catch(() => {})
+        const fleetBatchId = this.batch?.fleet_batch_id ?? this.record?.fleet_batch_id ?? batchKey
+        const { data } = await api.put(`/motor/fleet/batches/${fleetBatchId}/records/${recordId}`, { data: payload })
+        await this.reloadAfterChange(batchKey, recordId)
         return data
       }
       finally {
@@ -183,19 +256,21 @@ export const useFleetStore = defineStore('motor-fleet', {
       }
     },
 
-    /** POST /motor/fleet/batches/{batchId}/records/{recordId}/documents — multipart. */
-    async uploadRecordDocuments(batchId: string, recordId: string, files: File[]) {
+    /** POST /motor/fleet/batches/{fleet_batch_id}/records/{record_id}/documents — form-data: document_type (nin | cac) + document (the file). */
+    async uploadRecordDocument(batchKey: string, recordId: string, file: File, documentType: FleetDocumentType) {
       this.uploadingDocsRecordId = recordId
       try {
         const api = useApi()
+        const fleetBatchId = this.batch?.fleet_batch_id ?? this.record?.fleet_batch_id ?? batchKey
         const form = new FormData()
-        for (const f of files) form.append('documents[]', f)
+        form.append('document_type', documentType)
+        form.append('document', file)
         const { data } = await api.post(
-          `/motor/fleet/batches/${batchId}/records/${recordId}/documents`,
+          `/motor/fleet/batches/${fleetBatchId}/records/${recordId}/documents`,
           form,
           { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120_000 },
         )
-        await this.fetchBatch(batchId, this.batch?.records.current_page ?? 1).catch(() => {})
+        await this.reloadAfterChange(batchKey, recordId)
         return data
       }
       finally {
@@ -203,13 +278,79 @@ export const useFleetStore = defineStore('motor-fleet', {
       }
     },
 
-    /** POST /motor/fleet/batches/{batchId}/generate — generate policies for the batch. */
-    async generate(batchId: string) {
+    /** GET /motor/fleet/documents — every uploaded fleet document, paginated. */
+    async fetchDocuments(page = 1) {
+      this.documentsLoading = true
+      this.documentsError = null
+      try {
+        const api = useApi()
+        const { data } = await api.get<FleetDocumentsPage | { data: FleetDocumentsPage }>(
+          '/motor/fleet/documents',
+          { params: { page }, skipErrorToast: true },
+        )
+        const raw = data as unknown as Record<string, unknown>
+        const pageData = (Array.isArray(raw.data) ? raw : raw.data) as FleetDocumentsPage
+        this.documents = pageData?.data ?? []
+        this.documentsPage = pageData?.current_page ?? page
+        this.documentsLastPage = pageData?.last_page ?? 1
+        this.documentsTotal = pageData?.total ?? this.documents.length
+        return this.documents
+      }
+      catch (err: unknown) {
+        this.documentsError = pickMessage(err, 'Unable to load fleet documents')
+        throw err
+      }
+      finally {
+        this.documentsLoading = false
+      }
+    },
+
+    /** GET /motor/fleet/documents/{document_id}/file — download a document's file. */
+    async downloadDocument(doc: FleetDocumentRow) {
+      this.downloadingDocumentId = doc.document_id
+      try {
+        const api = useApi()
+        const res = await api.get<Blob>(`/motor/fleet/documents/${doc.document_id}/file`, { responseType: 'blob' })
+        const ext = (res.data.type.split('/')[1] ?? 'pdf').replace('jpeg', 'jpg')
+        const name = filenameFromDisposition(res.headers['content-disposition'] as string | undefined)
+          ?? `${doc.document_type}-${(doc.registration_number ?? doc.document_id).toString().toUpperCase()}.${ext}`
+        triggerDownload(res.data, name)
+      }
+      finally {
+        this.downloadingDocumentId = null
+      }
+    },
+
+    /** PUT /motor/fleet/documents/{document_id}/review — body { status: 'accepted', note }. */
+    async reviewDocument(documentId: number, body: FleetDocumentReview) {
+      this.reviewingDocumentId = documentId
+      try {
+        const api = useApi()
+        const { data } = await api.put<FleetDocumentReviewResult | { data: FleetDocumentReviewResult }>(
+          `/motor/fleet/documents/${documentId}/review`,
+          body,
+        )
+        const raw = data as unknown as Record<string, unknown>
+        const result = ('document_id' in raw ? raw : raw.data) as FleetDocumentReviewResult | undefined
+        const status = result?.status ?? body.status
+        // Reflect the new status in the list without a reload.
+        const row = this.documents.find(d => d.document_id === documentId)
+        if (row) row.status = status
+        return result
+      }
+      finally {
+        this.reviewingDocumentId = null
+      }
+    },
+
+    /** POST /motor/fleet/batches/{fleet_batch_id}/generate — generate policies for the batch. */
+    async generate(batchKey: string) {
       this.generating = true
       try {
         const api = useApi()
-        const { data } = await api.post(`/motor/fleet/batches/${batchId}/generate`, undefined, { timeout: 120_000 })
-        await this.fetchBatch(batchId, this.batch?.records.current_page ?? 1).catch(() => {})
+        const fleetBatchId = this.batch?.fleet_batch_id ?? this.record?.fleet_batch_id ?? batchKey
+        const { data } = await api.post(`/motor/fleet/batches/${fleetBatchId}/generate`, undefined, { timeout: 120_000 })
+        await this.reloadAfterChange(batchKey)
         return data
       }
       finally {
