@@ -153,14 +153,14 @@ export const useFleetStore = defineStore('motor-fleet', {
       }
     },
 
-    /** GET /motor/fleet/template/{product} — list of fleet batches. */
+    /** GET /motor/fleet/batches/{product} — list of fleet batches. */
     async fetchBatches(page = 1, product: FleetProduct = FLEET_PRODUCT) {
       this.batchesLoading = true
       this.batchesError = null
       try {
         const api = useApi()
         const { data } = await api.get<FleetBatchListResponse | FleetBatch[]>(
-          `/motor/fleet/template/${product}`,
+          `/motor/fleet/batches/${product}`,
           { params: { page }, skipErrorToast: true },
         )
         const payload = Array.isArray(data) ? data : data?.data
