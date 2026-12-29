@@ -11,9 +11,21 @@ import {
   FileText,
   ShieldCheck,
   CheckCircle2,
+  Loader2,
+  X,
 } from 'lucide-vue-next'
+import {
+  DialogRoot,
+  DialogPortal,
+  DialogOverlay,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+  DialogClose,
+} from 'reka-ui'
+import { toast } from 'vue3-toastify'
 import { useFleetStore } from '~/stores/motor/fleet'
-import type { FleetRecord } from '~/types/fleet'
+import type { FleetRecord, FleetDocument } from '~/types/fleet'
 import { humanize, fleetStatusClass, fleetErrorText, fleetDocName, fleetRecordFromDetail } from '~/utils/fleet'
 import { formatNaira, formatDate } from '~/utils/format'
 
@@ -40,7 +52,7 @@ const backTo = computed(() => {
 if (!batchUuid.value || !recordId.value) await navigateTo('/motor/fleet/batches', { replace: true })
 
 const fleet = useFleetStore()
-const { record, recordLoading, recordError, savingRecordId, uploadingDocsRecordId } = storeToRefs(fleet)
+const { record, recordLoading, recordError, savingRecordId, uploadingDocsRecordId, reviewingDocumentId } = storeToRefs(fleet)
 
 async function load() {
   if (!batchUuid.value || !recordId.value) return
@@ -103,6 +115,53 @@ const editTarget = ref<FleetRecord | null>(null)
 const docsTarget = ref<FleetRecord | null>(null)
 function openEdit() { if (record.value) editTarget.value = fleetRecordFromDetail(record.value) }
 function openDocs() { if (record.value) docsTarget.value = fleetRecordFromDetail(record.value) }
+
+// ── Accept document (PUT /motor/fleet/documents/{document_id}/review) ─
+const acceptTarget = ref<FleetDocument | null>(null)
+const acceptNote = ref('')
+const acceptOpen = computed({
+  get: () => acceptTarget.value !== null,
+  set: (v: boolean) => { if (!v && reviewingDocumentId.value === null) acceptTarget.value = null },
+})
+
+function docId(doc: FleetDocument): number | null {
+  const raw = doc.document_id ?? doc.id
+  const n = Number(raw)
+  return raw != null && raw !== '' && Number.isFinite(n) ? n : null
+}
+
+function isAccepted(doc: FleetDocument) {
+  return ['accepted', 'approved'].includes(String(doc.status ?? '').toLowerCase())
+}
+
+/** Documents that can still be accepted. */
+const pendingDocs = computed(() => (record.value?.documents ?? []).filter(doc => !isAccepted(doc) && docId(doc) !== null))
+
+/** Header button: opens the dialog on the first pending document (pick another inside). */
+function openAcceptFromHeader() {
+  const first = pendingDocs.value[0]
+  if (first) openAccept(first)
+}
+
+function openAccept(doc: FleetDocument) {
+  acceptNote.value = ''
+  acceptTarget.value = doc
+}
+
+async function confirmAccept() {
+  const doc = acceptTarget.value
+  const id = doc ? docId(doc) : null
+  if (!doc || id === null) return
+  try {
+    await fleet.reviewDocument(id, { status: 'accepted', note: acceptNote.value.trim() })
+    toast.success(`${String(doc.type ?? 'Document').toUpperCase()} document accepted`)
+    acceptTarget.value = null
+    await load()
+  }
+  catch {
+    // Error toast is shown by the axios interceptor.
+  }
+}
 </script>
 
 <template>
@@ -136,6 +195,18 @@ function openDocs() { if (record.value) docsTarget.value = fleetRecordFromDetail
         >
           <Paperclip class="size-4" />
           Upload documents
+        </button>
+        <button
+          type="button"
+          class="btn-outline text-sm gap-2"
+          :disabled="reviewingDocumentId !== null || pendingDocs.length === 0"
+          :title="pendingDocs.length === 0 ? (record.documents?.length ? 'All documents are accepted' : 'No documents uploaded yet') : 'Accept document'"
+          @click="openAcceptFromHeader"
+        >
+          <Loader2 v-if="reviewingDocumentId !== null" class="size-4 animate-spin" />
+          <CheckCircle2 v-else class="size-4" />
+          Accept document
+          <span v-if="pendingDocs.length" class="rounded-full bg-primary-100 px-1.5 text-[11px] font-bold text-primary-700">{{ pendingDocs.length }}</span>
         </button>
         <button type="button" class="btn-primary text-sm gap-2" :disabled="savingRecordId !== null" @click="openEdit">
           <Pencil class="size-4" />
@@ -291,6 +362,7 @@ function openDocs() { if (record.value) docsTarget.value = fleetRecordFromDetail
                 <th class="px-4 py-3">Status</th>
                 <th class="px-4 py-3">Expires</th>
                 <th class="px-4 py-3">Review note</th>
+                <th class="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-secondary-100">
@@ -309,6 +381,21 @@ function openDocs() { if (record.value) docsTarget.value = fleetRecordFromDetail
                 </td>
                 <td class="px-4 py-3 text-xs text-secondary-600">{{ doc.expires_at ? formatDate(doc.expires_at) : '—' }}</td>
                 <td class="px-4 py-3 text-xs text-secondary-600">{{ doc.review_note || '—' }}</td>
+                <td class="px-4 py-3">
+                  <div class="flex justify-end">
+                    <button
+                      type="button"
+                      class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-primary-700 hover:bg-primary-50 cursor-pointer disabled:cursor-not-allowed disabled:text-secondary-300 disabled:hover:bg-transparent"
+                      :title="isAccepted(doc) ? 'Already accepted' : 'Accept document'"
+                      :disabled="isAccepted(doc) || docId(doc) === null || reviewingDocumentId === docId(doc)"
+                      @click="openAccept(doc)"
+                    >
+                      <Loader2 v-if="reviewingDocumentId !== null && reviewingDocumentId === docId(doc)" class="size-4 animate-spin" />
+                      <CheckCircle2 v-else class="size-4" />
+                      {{ isAccepted(doc) ? 'Accepted' : 'Accept' }}
+                    </button>
+                  </div>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -318,5 +405,78 @@ function openDocs() { if (record.value) docsTarget.value = fleetRecordFromDetail
 
     <MotorFleetRecordEditDialog v-model:record="editTarget" :fleet-batch-id="batchUuid" />
     <MotorFleetRecordDocumentsDialog v-model:record="docsTarget" :fleet-batch-id="batchUuid" />
+
+    <!-- Accept document -->
+    <DialogRoot v-model:open="acceptOpen">
+      <DialogPortal>
+        <DialogOverlay class="fixed inset-0 z-50 bg-secondary-900/50 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
+        <DialogContent
+          class="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-3xl border border-secondary-100 bg-card p-6 shadow-2xl focus:outline-none data-[state=open]:animate-scale-in"
+          @escape-key-down="(e: Event) => reviewingDocumentId !== null && e.preventDefault()"
+          @pointer-down-outside="(e: Event) => reviewingDocumentId !== null && e.preventDefault()"
+        >
+          <div class="flex items-start gap-3">
+            <div class="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary-100">
+              <CheckCircle2 class="size-5 text-primary-700" />
+            </div>
+            <div class="min-w-0 flex-1">
+              <DialogTitle class="text-base font-bold text-secondary-900">Accept document?</DialogTitle>
+              <DialogDescription class="mt-1 text-sm text-secondary-600">
+                <template v-if="acceptTarget">
+                  {{ String(acceptTarget.type ?? 'Document').toUpperCase() }} document for
+                  <span class="font-semibold capitalize text-secondary-900">{{ holderName }}</span>
+                  · <span class="uppercase">{{ d.registration_number || '—' }}</span>
+                </template>
+              </DialogDescription>
+            </div>
+            <DialogClose
+              class="flex size-8 shrink-0 items-center justify-center rounded-xl text-secondary-500 hover:bg-secondary-100 hover:text-secondary-800 cursor-pointer disabled:opacity-50"
+              aria-label="Close"
+              :disabled="reviewingDocumentId !== null"
+            >
+              <X class="size-4" />
+            </DialogClose>
+          </div>
+
+          <div v-if="pendingDocs.length > 1" class="mt-5">
+            <p class="input-label">Document</p>
+            <div class="space-y-2">
+              <label
+                v-for="(doc, i) in pendingDocs"
+                :key="docId(doc) ?? i"
+                :class="['flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 text-sm', acceptTarget === doc ? 'border-primary-500 bg-primary-50' : 'border-secondary-100 hover:bg-secondary-50']"
+              >
+                <input type="radio" name="accept-doc" class="accent-primary-600" :checked="acceptTarget === doc" @change="acceptTarget = doc">
+                <span class="font-semibold uppercase text-secondary-900">{{ doc.type || 'Document' }}</span>
+                <span class="truncate text-secondary-600">{{ fleetDocName(doc, i) }}</span>
+                <span :class="['ml-auto inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold', fleetStatusClass(doc.status)]">{{ humanize(doc.status) }}</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="mt-5">
+            <label for="accept-note" class="input-label">Note <span class="font-normal text-secondary-400">(optional)</span></label>
+            <textarea
+              id="accept-note"
+              v-model="acceptNote"
+              rows="3"
+              maxlength="500"
+              placeholder="e.g. Document is clear and valid"
+              class="input-field resize-none"
+            />
+          </div>
+
+          <div class="mt-6 flex justify-end gap-2">
+            <button type="button" class="btn-ghost border border-secondary-100" :disabled="reviewingDocumentId !== null" @click="acceptOpen = false">
+              Cancel
+            </button>
+            <button type="button" class="btn-primary gap-2" :disabled="reviewingDocumentId !== null" @click="confirmAccept">
+              <Loader2 v-if="reviewingDocumentId !== null" class="size-4 animate-spin" />
+              Accept
+            </button>
+          </div>
+        </DialogContent>
+      </DialogPortal>
+    </DialogRoot>
   </div>
 </template>

@@ -216,3 +216,10 @@ export interface FleetDocumentReviewResult {
   record_id: string
   status: string
 }
+
+/** Response of POST /motor/fleet/batches/{fleet_batch_id}/examine */
+export interface FleetExamineResult {
+  fleet_batch_id: string
+  status: string
+  summary: FleetBatchSummary
+}

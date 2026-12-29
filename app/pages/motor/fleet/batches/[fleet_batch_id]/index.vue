@@ -12,6 +12,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  ShieldCheck,
+  X,
 } from 'lucide-vue-next'
 import {
   DialogRoot,
@@ -37,7 +39,7 @@ const fleetBatchId = computed(() => {
 if (!fleetBatchId.value) await navigateTo('/motor/fleet/batches', { replace: true })
 
 const fleet = useFleetStore()
-const { batch, batchLoading, batchError, savingRecordId, uploadingDocsRecordId, generating } = storeToRefs(fleet)
+const { batch, batchLoading, batchError, savingRecordId, uploadingDocsRecordId, generating, examining, examineResult } = storeToRefs(fleet)
 
 // Don't flash a previous batch while loading this one.
 if (fleet.batchKey !== fleetBatchId.value) batch.value = null
@@ -94,6 +96,31 @@ async function confirmGenerate() {
   }
 }
 
+// ── Validate (examine) ───────────────────────────────────────────────
+const examineOpen = ref(false)
+
+async function validateFleet() {
+  try {
+    await fleet.examine(fleetBatchId.value)
+    examineOpen.value = true
+  }
+  catch {
+    // Error toast is shown by the axios interceptor.
+  }
+}
+
+/** Generation is only allowed once the batch has been validated (examined). */
+const isValidated = computed(() => {
+  if (batch.value?.status === 'examined') return true
+  const id = examineResult.value?.fleet_batch_id
+  return !!id && (id === fleetBatchId.value || id === batch.value?.fleet_batch_id)
+})
+
+const examineIssues = computed(() => {
+  const s = examineResult.value?.summary
+  return s ? s.pending_documents + s.nin_pending + s.nin_failed + s.data_errors + s.duplicates + s.generation_failed : 0
+})
+
 const overlayClass = 'fixed inset-0 z-50 bg-secondary-900/50 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0'
 </script>
 
@@ -123,8 +150,19 @@ const overlayClass = 'fixed inset-0 z-50 bg-secondary-900/50 backdrop-blur-sm da
         </button>
         <button
           type="button"
+          class="btn-outline text-sm gap-2"
+          :disabled="!batch || examining || generating"
+          @click="validateFleet"
+        >
+          <Loader2 v-if="examining" class="size-4 animate-spin" />
+          <ShieldCheck v-else class="size-4" />
+          {{ examining ? 'Validating…' : 'Validate fleet' }}
+        </button>
+        <button
+          type="button"
           class="btn-primary text-sm gap-2"
-          :disabled="!batch || generating || batch.status === 'generated'"
+          :disabled="!batch || generating || batch.status === 'generated' || !isValidated"
+          :title="batch && !isValidated && batch.status !== 'generated' ? 'Validate the fleet before generating' : undefined"
           @click="generateOpen = true"
         >
           <Loader2 v-if="generating" class="size-4 animate-spin" />
@@ -306,6 +344,46 @@ const overlayClass = 'fixed inset-0 z-50 bg-secondary-900/50 backdrop-blur-sm da
 
     <MotorFleetRecordEditDialog v-model:record="editTarget" :fleet-batch-id="fleetBatchId" />
     <MotorFleetRecordDocumentsDialog v-model:record="docsTarget" :fleet-batch-id="fleetBatchId" />
+
+    <!-- Validate (examine) result -->
+    <DialogRoot v-model:open="examineOpen">
+      <DialogPortal>
+        <DialogOverlay :class="overlayClass" />
+        <DialogContent
+          class="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-3xl border border-secondary-100 bg-card p-6 shadow-2xl focus:outline-none data-[state=open]:animate-scale-in"
+        >
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-start gap-3">
+              <div :class="['flex size-11 shrink-0 items-center justify-center rounded-2xl', examineIssues ? 'bg-tertiary-50' : 'bg-primary-100']">
+                <AlertTriangle v-if="examineIssues" class="size-5 text-tertiary-600" />
+                <ShieldCheck v-else class="size-5 text-primary-700" />
+              </div>
+              <div class="min-w-0">
+                <DialogTitle class="text-base font-bold text-secondary-900">Fleet validation result</DialogTitle>
+                <DialogDescription class="mt-1 flex flex-wrap items-center gap-2 text-sm text-secondary-600">
+                  <span>{{ examineIssues ? `${examineIssues} issue${examineIssues === 1 ? '' : 's'} found` : 'No issues found' }}</span>
+                  <span v-if="examineResult?.status" :class="['inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold', fleetStatusClass(examineResult.status)]">
+                    {{ humanize(examineResult.status) }}
+                  </span>
+                </DialogDescription>
+              </div>
+            </div>
+            <button type="button" class="inline-flex size-8 items-center justify-center rounded-lg text-secondary-500 hover:bg-secondary-100" aria-label="Close" @click="examineOpen = false">
+              <X class="size-4" />
+            </button>
+          </div>
+          <dl v-if="examineResult" class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div v-for="t in SUMMARY_TILES" :key="t.key" class="rounded-2xl bg-secondary-50 px-3 py-2">
+              <dt class="text-[11px] font-semibold uppercase tracking-wider text-secondary-500">{{ t.label }}</dt>
+              <dd :class="['mt-0.5 text-xl font-bold tabular-nums', t.tone]">{{ examineResult.summary?.[t.key] ?? 0 }}</dd>
+            </div>
+          </dl>
+          <div class="mt-6 flex justify-end">
+            <button type="button" class="btn-primary" @click="examineOpen = false">Done</button>
+          </div>
+        </DialogContent>
+      </DialogPortal>
+    </DialogRoot>
 
     <!-- Generate confirm -->
     <DialogRoot v-model:open="generateOpen">

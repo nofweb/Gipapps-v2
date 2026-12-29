@@ -14,6 +14,7 @@ import type {
   FleetDocumentsPage,
   FleetDocumentReview,
   FleetDocumentReviewResult,
+  FleetExamineResult,
 } from '~/types/fleet'
 import { FLEET_PRODUCT, filenameFromDisposition, triggerDownload } from '~/utils/fleet'
 
@@ -52,6 +53,8 @@ interface FleetState {
   savingRecordId: string | null
   uploadingDocsRecordId: string | null
   generating: boolean
+  examining: boolean
+  examineResult: FleetExamineResult | null
 }
 
 function pickMessage(err: unknown, fallback: string): string {
@@ -98,6 +101,8 @@ export const useFleetStore = defineStore('motor-fleet', {
     savingRecordId: null,
     uploadingDocsRecordId: null,
     generating: false,
+    examining: false,
+    examineResult: null,
   }),
 
   actions: {
@@ -148,14 +153,14 @@ export const useFleetStore = defineStore('motor-fleet', {
       }
     },
 
-    /** GET /motor/fleet/batches/{product} */
+    /** GET /motor/fleet/template/{product} — list of fleet batches. */
     async fetchBatches(page = 1, product: FleetProduct = FLEET_PRODUCT) {
       this.batchesLoading = true
       this.batchesError = null
       try {
         const api = useApi()
         const { data } = await api.get<FleetBatchListResponse | FleetBatch[]>(
-          `/motor/fleet/batches/${product}`,
+          `/motor/fleet/template/${product}`,
           { params: { page }, skipErrorToast: true },
         )
         const payload = Array.isArray(data) ? data : data?.data
@@ -355,6 +360,29 @@ export const useFleetStore = defineStore('motor-fleet', {
       }
       finally {
         this.generating = false
+      }
+    },
+
+    /** POST /motor/fleet/batches/{fleet_batch_id}/examine — validate the fleet batch. */
+    async examine(batchKey: string) {
+      this.examining = true
+      this.examineResult = null
+      try {
+        const api = useApi()
+        const fleetBatchId = this.batch?.fleet_batch_id ?? this.record?.fleet_batch_id ?? batchKey
+        const { data } = await api.post<FleetExamineResult | { data: FleetExamineResult }>(
+          `/motor/fleet/batches/${fleetBatchId}/examine`,
+          undefined,
+          { timeout: 120_000 },
+        )
+        const raw = data as unknown as Record<string, unknown>
+        const result = ('summary' in raw ? raw : raw.data) as FleetExamineResult
+        this.examineResult = result
+        await this.reloadAfterChange(batchKey)
+        return result
+      }
+      finally {
+        this.examining = false
       }
     },
   },
