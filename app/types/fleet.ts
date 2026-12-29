@@ -113,18 +113,28 @@ export interface FleetBatchDetail {
 }
 
 /** Body of PUT /motor/fleet/batches/{batch}/records/{record}, wrapped in `data`. */
+/** Body of PUT /motor/fleet/batches/{fleet_batch_id}/records/{record_id}, sent as `{ data: FleetRecordUpdate }`. */
 export interface FleetRecordUpdate {
+  holder_type: string
+  id_number: string
+  identification: string
   owner_name: string
+  phone_number: string
+  email: string
+  contact_address: string
   vehicle_make: string
-  vehicle_make_id: number | null
-  vehicle_make_match_status: FleetMatchStatus
   vehicle_model: string
-  vehicle_model_id: number | null
-  vehicle_model_match_status: FleetMatchStatus
   registration_number: string
   chasis_number: string
-  document_status: string
-  documents: FleetDocument[]
+  engine_number: string
+  vehicle_color: string
+  year_of_make: string
+  vehicle_type: string
+  variance: string
+  car_value: number
+  premium_type: string
+  policy_type: string
+  sector: string
 }
 
 /** The uploaded row's full data, as returned by the single-record endpoint. */

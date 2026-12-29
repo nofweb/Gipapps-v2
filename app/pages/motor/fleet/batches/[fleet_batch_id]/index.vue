@@ -14,6 +14,7 @@ import {
   Eye,
   ShieldCheck,
   X,
+  Download,
 } from 'lucide-vue-next'
 import {
   DialogRoot,
@@ -23,6 +24,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from 'reka-ui'
+import { toast } from 'vue3-toastify'
 import { useFleetStore } from '~/stores/motor/fleet'
 import type { FleetRecord, FleetBatchSummary } from '~/types/fleet'
 import { humanize, fleetStatusClass, fleetErrorText, fleetDocName, fleetDocUrl } from '~/utils/fleet'
@@ -39,7 +41,7 @@ const fleetBatchId = computed(() => {
 if (!fleetBatchId.value) await navigateTo('/motor/fleet/batches', { replace: true })
 
 const fleet = useFleetStore()
-const { batch, batchLoading, batchError, savingRecordId, uploadingDocsRecordId, generating, examining, examineResult } = storeToRefs(fleet)
+const { batch, batchLoading, batchError, savingRecordId, uploadingDocsRecordId, generating, examining, examineResult, downloadingCertificates } = storeToRefs(fleet)
 
 // Don't flash a previous batch while loading this one.
 if (fleet.batchKey !== fleetBatchId.value) batch.value = null
@@ -93,6 +95,19 @@ async function confirmGenerate() {
   }
   catch {
     // Error toast is shown by the axios interceptor.
+  }
+}
+
+// ── Certificates ─────────────────────────────────────────────────────
+/** Certificates exist only once policies have been generated for the batch. */
+const hasCertificates = computed(() => batch.value?.status === 'generated' || (batch.value?.summary?.generated ?? 0) > 0)
+
+async function downloadCertificates() {
+  try {
+    await fleet.downloadCertificates(fleetBatchId.value)
+  }
+  catch (err: unknown) {
+    toast.error(err instanceof Error ? err.message : 'Unable to download certificates')
   }
 }
 
@@ -168,6 +183,17 @@ const overlayClass = 'fixed inset-0 z-50 bg-secondary-900/50 backdrop-blur-sm da
           <Loader2 v-if="generating" class="size-4 animate-spin" />
           <Sparkles v-else class="size-4" />
           Generate fleet policy
+        </button>
+        <button
+          type="button"
+          class="btn-outline text-sm gap-2"
+          :disabled="!batch || downloadingCertificates || !hasCertificates"
+          :title="batch && !hasCertificates ? 'Generate the fleet policy first' : undefined"
+          @click="downloadCertificates"
+        >
+          <Loader2 v-if="downloadingCertificates" class="size-4 animate-spin" />
+          <Download v-else class="size-4" />
+          {{ downloadingCertificates ? 'Preparing…' : 'Download certificates' }}
         </button>
       </div>
     </div>

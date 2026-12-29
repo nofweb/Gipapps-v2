@@ -54,6 +54,7 @@ interface FleetState {
   uploadingDocsRecordId: string | null
   generating: boolean
   examining: boolean
+  downloadingCertificates: boolean
   examineResult: FleetExamineResult | null
 }
 
@@ -102,6 +103,7 @@ export const useFleetStore = defineStore('motor-fleet', {
     uploadingDocsRecordId: null,
     generating: false,
     examining: false,
+    downloadingCertificates: false,
     examineResult: null,
   }),
 
@@ -238,6 +240,17 @@ export const useFleetStore = defineStore('motor-fleet', {
       }
     },
 
+    /** Same endpoint as fetchRecord, but leaves page state alone (used to prefill the edit dialog). */
+    async fetchRecordData(batchUuid: string, recordId: string) {
+      const api = useApi()
+      const { data } = await api.get<FleetRecordDetail | { data: FleetRecordDetail }>(
+        `/motor/fleet/batches/${batchUuid}/records/${recordId}`,
+        { skipErrorToast: true },
+      )
+      const raw = data as unknown as Record<string, unknown>
+      return ('record_id' in raw ? raw : raw.data) as FleetRecordDetail
+    },
+
     /** After a change, reload whatever views are showing it. */
     async reloadAfterChange(batchKey: string, recordId?: string) {
       const jobs: Promise<unknown>[] = []
@@ -360,6 +373,43 @@ export const useFleetStore = defineStore('motor-fleet', {
       }
       finally {
         this.generating = false
+      }
+    },
+
+    /** GET /motor/fleet/batches/{fleet_batch_id}/certificates.zip — download the batch's certificates. */
+    async downloadCertificates(batchKey: string) {
+      this.downloadingCertificates = true
+      try {
+        const api = useApi()
+        const fleetBatchId = this.batch?.fleet_batch_id ?? this.record?.fleet_batch_id ?? batchKey
+        const res = await api.get<Blob>(`/motor/fleet/batches/${fleetBatchId}/certificates.zip`, {
+          responseType: 'blob',
+          timeout: 300_000,
+          skipErrorToast: true,
+        })
+        // A JSON body here means the API answered with a message instead of the file.
+        if (res.data.type.includes('application/json')) {
+          const json = JSON.parse(await res.data.text()) as { message?: string }
+          throw new Error(json.message || 'Certificates are not available for this batch yet.')
+        }
+        const name = filenameFromDisposition(res.headers['content-disposition'] as string | undefined)
+          ?? `fleet-certificates-${fleetBatchId}.zip`
+        triggerDownload(res.data, name)
+      }
+      catch (err: unknown) {
+        // Error bodies come back as a Blob, so read the API's message out of it.
+        let message = pickMessage(err, 'Unable to download certificates')
+        if (axios.isAxiosError(err) && err.response?.data instanceof Blob) {
+          try {
+            const json = JSON.parse(await err.response.data.text()) as { message?: string }
+            if (json.message) message = json.message
+          }
+          catch { /* not JSON */ }
+        }
+        throw new Error(message)
+      }
+      finally {
+        this.downloadingCertificates = false
       }
     },
 
