@@ -101,6 +101,8 @@ export interface FleetBatchDetail {
   product: string
   status: string
   summary: FleetBatchSummary
+  /** Present once a credit note has been uploaded for the batch. */
+  credit_note?: FleetCreditNote | null
   records: {
     current_page: number
     data: FleetRecord[]
@@ -232,4 +234,28 @@ export interface FleetExamineResult {
   fleet_batch_id: string
   status: string
   summary: FleetBatchSummary
+}
+
+export interface FleetCreditNote {
+  number: string
+  premium: number
+  issue_date: string
+  due_date?: string | null
+  paid_at?: string | null
+  paid?: boolean
+  download_url?: string | null
+}
+
+/** Response of POST /motor/fleet/batches/{fleet_batch_id}/credit-note */
+export interface FleetCreditNoteResult {
+  fleet_batch_id: string
+  credit_note: FleetCreditNote
+}
+
+/** Form-data body of POST /motor/fleet/batches/{fleet_batch_id}/credit-note */
+export interface FleetCreditNoteUpload {
+  file: File
+  number: string
+  issueDate: string
+  premium: number
 }

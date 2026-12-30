@@ -15,6 +15,9 @@ import type {
   FleetDocumentReview,
   FleetDocumentReviewResult,
   FleetExamineResult,
+  FleetCreditNote,
+  FleetCreditNoteResult,
+  FleetCreditNoteUpload,
 } from '~/types/fleet'
 import { FLEET_PRODUCT, filenameFromDisposition, triggerDownload } from '~/utils/fleet'
 
@@ -55,6 +58,11 @@ interface FleetState {
   generating: boolean
   examining: boolean
   downloadingCertificates: boolean
+  uploadingCreditNote: boolean
+  downloadingCreditNote: boolean
+  /** Last uploaded credit note, and the batch it belongs to. */
+  creditNote: FleetCreditNote | null
+  creditNoteBatchId: string | null
   examineResult: FleetExamineResult | null
 }
 
@@ -104,6 +112,10 @@ export const useFleetStore = defineStore('motor-fleet', {
     generating: false,
     examining: false,
     downloadingCertificates: false,
+    uploadingCreditNote: false,
+    downloadingCreditNote: false,
+    creditNote: null,
+    creditNoteBatchId: null,
     examineResult: null,
   }),
 
@@ -373,6 +385,58 @@ export const useFleetStore = defineStore('motor-fleet', {
       }
       finally {
         this.generating = false
+      }
+    },
+
+    /** POST /motor/fleet/batches/{fleet_batch_id}/credit-note — form-data: credit_note_file, credit_note_number, credit_note_issue_date, credit_note_premium. */
+    async uploadCreditNote(batchKey: string, body: FleetCreditNoteUpload) {
+      this.uploadingCreditNote = true
+      try {
+        const api = useApi()
+        const fleetBatchId = this.batch?.fleet_batch_id ?? batchKey
+        const form = new FormData()
+        form.append('credit_note_file', body.file)
+        form.append('credit_note_number', body.number)
+        form.append('credit_note_issue_date', body.issueDate)
+        form.append('credit_note_premium', String(body.premium))
+        const { data } = await api.post<FleetCreditNoteResult | { data: FleetCreditNoteResult }>(
+          `/motor/fleet/batches/${fleetBatchId}/credit-note`,
+          form,
+          { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120_000 },
+        )
+        const raw = data as unknown as Record<string, unknown>
+        const result = ('credit_note' in raw ? raw : raw.data) as FleetCreditNoteResult
+        this.creditNote = result?.credit_note ?? null
+        this.creditNoteBatchId = batchKey
+        if (this.batch && this.creditNote) this.batch.credit_note = this.creditNote
+        await this.reloadAfterChange(batchKey)
+        // Keep the uploaded note if the batch response doesn't carry it.
+        if (this.batch && !this.batch.credit_note && this.creditNote) this.batch.credit_note = this.creditNote
+        return result
+      }
+      finally {
+        this.uploadingCreditNote = false
+      }
+    },
+
+    /** GET the credit note file (download_url, else /motor/fleet/batches/{fleet_batch_id}/credit-note). */
+    async downloadCreditNote(batchKey: string, note: FleetCreditNote | null) {
+      this.downloadingCreditNote = true
+      try {
+        const api = useApi()
+        const fleetBatchId = this.batch?.fleet_batch_id ?? batchKey
+        // download_url starts with /api, which the axios baseURL already ends in.
+        const path = note?.download_url
+          ? note.download_url.replace(/^https?:\/\/[^/]+/, '').replace(/^\/api(?=\/)/, '')
+          : `/motor/fleet/batches/${fleetBatchId}/credit-note`
+        const res = await api.get<Blob>(path, { responseType: 'blob' })
+        const ext = (res.data.type.split('/')[1] ?? 'pdf').replace('jpeg', 'jpg')
+        const name = filenameFromDisposition(res.headers['content-disposition'] as string | undefined)
+          ?? `credit-note-${note?.number ?? fleetBatchId}.${ext}`
+        triggerDownload(res.data, name)
+      }
+      finally {
+        this.downloadingCreditNote = false
       }
     },
 

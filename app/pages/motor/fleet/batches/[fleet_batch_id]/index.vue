@@ -15,6 +15,8 @@ import {
   ShieldCheck,
   X,
   Download,
+  FileUp,
+  Receipt,
 } from 'lucide-vue-next'
 import {
   DialogRoot,
@@ -28,6 +30,7 @@ import { toast } from 'vue3-toastify'
 import { useFleetStore } from '~/stores/motor/fleet'
 import type { FleetRecord, FleetBatchSummary } from '~/types/fleet'
 import { humanize, fleetStatusClass, fleetErrorText, fleetDocName, fleetDocUrl } from '~/utils/fleet'
+import { formatNaira, formatDate } from '~/utils/format'
 
 definePageMeta({ layout: 'default', middleware: 'auth' })
 
@@ -41,7 +44,7 @@ const fleetBatchId = computed(() => {
 if (!fleetBatchId.value) await navigateTo('/motor/fleet/batches', { replace: true })
 
 const fleet = useFleetStore()
-const { batch, batchLoading, batchError, savingRecordId, uploadingDocsRecordId, generating, examining, examineResult, downloadingCertificates } = storeToRefs(fleet)
+const { batch, batchLoading, batchError, savingRecordId, uploadingDocsRecordId, generating, examining, examineResult, downloadingCertificates, uploadingCreditNote, downloadingCreditNote } = storeToRefs(fleet)
 
 // Don't flash a previous batch while loading this one.
 if (fleet.batchKey !== fleetBatchId.value) batch.value = null
@@ -96,6 +99,65 @@ async function confirmGenerate() {
   catch {
     // Error toast is shown by the axios interceptor.
   }
+}
+
+// ── Credit note ──────────────────────────────────────────────────────
+/** From the batch response, or from the upload made on this page. */
+const creditNote = computed(() =>
+  batch.value?.credit_note
+  ?? (fleet.creditNoteBatchId === fleetBatchId.value ? fleet.creditNote : null),
+)
+/** Validate, Generate and Download certificates all wait for a credit note. */
+const hasCreditNote = computed(() => !!creditNote.value)
+const NEEDS_CREDIT_NOTE = 'Upload a credit note first'
+
+const creditOpen = ref(false)
+const creditForm = reactive({ file: null as File | null, number: '', issueDate: '', premium: '' })
+const creditErrors = reactive<Record<string, string>>({})
+const creditFileInput = ref<HTMLInputElement | null>(null)
+
+function todayIso() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function openCreditNote() {
+  Object.assign(creditForm, { file: null, number: '', issueDate: todayIso(), premium: '' })
+  for (const k of Object.keys(creditErrors)) delete creditErrors[k]
+  if (creditFileInput.value) creditFileInput.value.value = ''
+  creditOpen.value = true
+}
+
+function onCreditFile(e: Event) {
+  creditForm.file = (e.target as HTMLInputElement).files?.[0] ?? null
+}
+
+async function submitCreditNote() {
+  for (const k of Object.keys(creditErrors)) delete creditErrors[k]
+  const premium = Number(creditForm.premium.replace(/,/g, ''))
+  if (!creditForm.file) creditErrors.file = 'Attach the credit note file'
+  else if (creditForm.file.size > 10 * 1024 * 1024) creditErrors.file = 'File must be 10 MB or smaller'
+  if (!creditForm.number.trim()) creditErrors.number = 'Credit note number is required'
+  if (!creditForm.issueDate) creditErrors.issueDate = 'Issue date is required'
+  if (!creditForm.premium || !Number.isFinite(premium) || premium <= 0) creditErrors.premium = 'Enter the premium amount'
+  if (Object.keys(creditErrors).length) return
+  try {
+    await fleet.uploadCreditNote(fleetBatchId.value, {
+      file: creditForm.file!,
+      number: creditForm.number.trim(),
+      issueDate: creditForm.issueDate,
+      premium,
+    })
+    toast.success('Credit note uploaded')
+    creditOpen.value = false
+  }
+  catch {
+    // Error toast is shown by the axios interceptor.
+  }
+}
+
+async function downloadCreditNote() {
+  await fleet.downloadCreditNote(fleetBatchId.value, creditNote.value).catch(() => {})
 }
 
 // ── Certificates ─────────────────────────────────────────────────────
@@ -164,9 +226,21 @@ const overlayClass = 'fixed inset-0 z-50 bg-secondary-900/50 backdrop-blur-sm da
           Refresh
         </button>
         <button
+          v-if="!hasCreditNote"
+          type="button"
+          class="btn-primary text-sm gap-2"
+          :disabled="!batch || uploadingCreditNote"
+          @click="openCreditNote"
+        >
+          <Loader2 v-if="uploadingCreditNote" class="size-4 animate-spin" />
+          <FileUp v-else class="size-4" />
+          Upload credit note
+        </button>
+        <button
           type="button"
           class="btn-outline text-sm gap-2"
-          :disabled="!batch || examining || generating"
+          :disabled="!batch || examining || generating || !hasCreditNote"
+          :title="batch && !hasCreditNote ? NEEDS_CREDIT_NOTE : undefined"
           @click="validateFleet"
         >
           <Loader2 v-if="examining" class="size-4 animate-spin" />
@@ -176,8 +250,8 @@ const overlayClass = 'fixed inset-0 z-50 bg-secondary-900/50 backdrop-blur-sm da
         <button
           type="button"
           class="btn-primary text-sm gap-2"
-          :disabled="!batch || generating || batch.status === 'generated' || !isValidated"
-          :title="batch && !isValidated && batch.status !== 'generated' ? 'Validate the fleet before generating' : undefined"
+          :disabled="!batch || generating || batch.status === 'generated' || !hasCreditNote || !isValidated"
+          :title="batch && !hasCreditNote ? NEEDS_CREDIT_NOTE : (batch && !isValidated && batch.status !== 'generated' ? 'Validate the fleet before generating' : undefined)"
           @click="generateOpen = true"
         >
           <Loader2 v-if="generating" class="size-4 animate-spin" />
@@ -187,8 +261,8 @@ const overlayClass = 'fixed inset-0 z-50 bg-secondary-900/50 backdrop-blur-sm da
         <button
           type="button"
           class="btn-outline text-sm gap-2"
-          :disabled="!batch || downloadingCertificates || !hasCertificates"
-          :title="batch && !hasCertificates ? 'Generate the fleet policy first' : undefined"
+          :disabled="!batch || downloadingCertificates || !hasCreditNote || !hasCertificates"
+          :title="batch && !hasCreditNote ? NEEDS_CREDIT_NOTE : (batch && !hasCertificates ? 'Generate the fleet policy first' : undefined)"
           @click="downloadCertificates"
         >
           <Loader2 v-if="downloadingCertificates" class="size-4 animate-spin" />
@@ -211,6 +285,43 @@ const overlayClass = 'fixed inset-0 z-50 bg-secondary-900/50 backdrop-blur-sm da
     </div>
 
     <template v-else>
+      <!-- Credit note -->
+      <div v-if="batch && !hasCreditNote" class="card border-l-4 border-l-warning px-4 py-4">
+        <div class="flex items-start gap-3">
+          <AlertTriangle class="mt-0.5 size-5 shrink-0 text-warning" />
+          <div>
+            <p class="text-sm font-semibold text-secondary-900">Credit note required</p>
+            <p class="text-xs text-secondary-600">Use <b>Upload credit note</b> above to add the credit note for this batch before you can validate the fleet, generate the policy or download certificates.</p>
+          </div>
+        </div>
+      </div>
+      <div v-else-if="creditNote" class="card flex flex-wrap items-center justify-between gap-4 px-4 py-4">
+        <div class="flex items-start gap-3">
+          <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-100">
+            <Receipt class="size-5 text-primary-700" />
+          </div>
+          <div>
+            <p class="flex flex-wrap items-center gap-2 text-sm font-semibold text-secondary-900">
+              Credit note <span class="uppercase">{{ creditNote.number }}</span>
+              <span :class="['inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold', creditNote.paid ? 'bg-primary-100 text-primary-700' : 'bg-warning/15 text-warning']">
+                {{ creditNote.paid ? 'Paid' : 'Unpaid' }}
+              </span>
+            </p>
+            <p class="mt-0.5 text-xs text-secondary-600">
+              Premium <span class="font-semibold text-secondary-900">{{ formatNaira(creditNote.premium) }}</span>
+              · Issued {{ formatDate(creditNote.issue_date) }}
+              <template v-if="creditNote.due_date"> · Due {{ formatDate(creditNote.due_date) }}</template>
+              <template v-if="creditNote.paid_at"> · Paid {{ formatDate(creditNote.paid_at) }}</template>
+            </p>
+          </div>
+        </div>
+        <button type="button" class="btn-ghost border border-secondary-100 text-sm gap-2" :disabled="downloadingCreditNote" @click="downloadCreditNote">
+          <Loader2 v-if="downloadingCreditNote" class="size-4 animate-spin" />
+          <Download v-else class="size-4" />
+          Download credit note
+        </button>
+      </div>
+
       <!-- Summary -->
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9">
         <div v-for="t in SUMMARY_TILES" :key="t.key" class="card px-4 py-3">
@@ -370,6 +481,73 @@ const overlayClass = 'fixed inset-0 z-50 bg-secondary-900/50 backdrop-blur-sm da
 
     <MotorFleetRecordEditDialog v-model:record="editTarget" :fleet-batch-id="fleetBatchId" />
     <MotorFleetRecordDocumentsDialog v-model:record="docsTarget" :fleet-batch-id="fleetBatchId" />
+
+    <!-- Upload credit note -->
+    <DialogRoot v-model:open="creditOpen">
+      <DialogPortal>
+        <DialogOverlay :class="overlayClass" />
+        <DialogContent
+          class="fixed left-1/2 top-1/2 z-50 max-h-[calc(100vh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl border border-secondary-100 bg-card p-6 shadow-2xl focus:outline-none data-[state=open]:animate-scale-in"
+          @escape-key-down="(e: Event) => uploadingCreditNote && e.preventDefault()"
+          @pointer-down-outside="(e: Event) => uploadingCreditNote && e.preventDefault()"
+        >
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-start gap-3">
+              <div class="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary-100">
+                <Receipt class="size-5 text-primary-700" />
+              </div>
+              <div class="min-w-0">
+                <DialogTitle class="text-base font-bold text-secondary-900">Upload credit note</DialogTitle>
+                <DialogDescription class="mt-1 text-sm text-secondary-600">Required before this fleet can be validated or generated.</DialogDescription>
+              </div>
+            </div>
+            <button type="button" class="inline-flex size-8 items-center justify-center rounded-lg text-secondary-500 hover:bg-secondary-100 disabled:opacity-50" aria-label="Close" :disabled="uploadingCreditNote" @click="creditOpen = false">
+              <X class="size-4" />
+            </button>
+          </div>
+
+          <form class="mt-5 space-y-4" novalidate @submit.prevent="submitCreditNote">
+            <div>
+              <label for="cn-file" class="input-label">Credit note file</label>
+              <input
+                id="cn-file"
+                ref="creditFileInput"
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png"
+                class="block w-full cursor-pointer rounded-xl border border-secondary-200 text-sm text-secondary-700 file:mr-3 file:cursor-pointer file:border-0 file:bg-secondary-100 file:px-3 file:py-2.5 file:text-sm file:font-semibold file:text-secondary-800 hover:file:bg-secondary-200"
+                @change="onCreditFile"
+              >
+              <p class="mt-1 text-[11px] text-secondary-500">PDF, JPG or PNG, up to 10 MB</p>
+              <p v-if="creditErrors.file" class="mt-1 text-xs text-tertiary-600">{{ creditErrors.file }}</p>
+            </div>
+            <div>
+              <label for="cn-number" class="input-label">Credit note number</label>
+              <input id="cn-number" v-model="creditForm.number" type="text" placeholder="e.g. CN-0021-45" class="input-field">
+              <p v-if="creditErrors.number" class="mt-1 text-xs text-tertiary-600">{{ creditErrors.number }}</p>
+            </div>
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label for="cn-date" class="input-label">Issue date</label>
+                <input id="cn-date" v-model="creditForm.issueDate" type="date" class="input-field">
+                <p v-if="creditErrors.issueDate" class="mt-1 text-xs text-tertiary-600">{{ creditErrors.issueDate }}</p>
+              </div>
+              <div>
+                <label for="cn-premium" class="input-label">Premium (₦)</label>
+                <input id="cn-premium" v-model="creditForm.premium" type="text" inputmode="numeric" placeholder="e.g. 1075000" class="input-field">
+                <p v-if="creditErrors.premium" class="mt-1 text-xs text-tertiary-600">{{ creditErrors.premium }}</p>
+              </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" class="btn-ghost border border-secondary-100" :disabled="uploadingCreditNote" @click="creditOpen = false">Cancel</button>
+              <button type="submit" class="btn-primary gap-2" :disabled="uploadingCreditNote">
+                <Loader2 v-if="uploadingCreditNote" class="size-4 animate-spin" />
+                Upload
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </DialogPortal>
+    </DialogRoot>
 
     <!-- Validate (examine) result -->
     <DialogRoot v-model:open="examineOpen">
